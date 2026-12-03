@@ -298,7 +298,8 @@
           name: String(w.name || w.id),
           file: safeLocalAsset(w.file),
           thumb: safeLocalAsset(w.thumb),
-          category: w.category
+          category: w.category,
+          still: !!w.still
         };
       });
       var merged = extra.length

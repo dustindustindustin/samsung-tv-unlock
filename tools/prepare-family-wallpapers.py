@@ -42,7 +42,7 @@ def main() -> int:
     family_dir.mkdir(parents=True, exist_ok=True)
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     catalog_path = args.launcher / "wallpapers.json"
-    catalog = json.loads(catalog_path.read_text())
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     existing = {item.get("id") for item in catalog if isinstance(item, dict)}
     imported = 0
 
@@ -54,7 +54,8 @@ def main() -> int:
         if wallpaper_id in existing:
             continue
         output = family_dir / f"{photo_slug}.jpg"
-        thumb = thumbs_dir / f"{photo_slug}.jpg"
+        thumb = thumbs_dir / "family" / f"{photo_slug}.jpg"
+        thumb.parent.mkdir(parents=True, exist_ok=True)
         filter_graph = (
             "[0:v]split=2[bg][fg];"
             "[bg]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,"
@@ -77,14 +78,14 @@ def main() -> int:
             "name": source.stem.replace("_", " "),
             "category": "family",
             "file": f"wallpapers/family/{output.name}",
-            "thumb": f"wallpapers/thumbs/{thumb.name}",
+            "thumb": f"wallpapers/thumbs/family/{thumb.name}",
             "still": True,
         })
         existing.add(wallpaper_id)
         imported += 1
 
     if imported:
-        catalog_path.write_text(json.dumps(catalog, indent=1) + "\n")
+        catalog_path.write_text(json.dumps(catalog, indent=1) + "\n", encoding="utf-8")
     print(f"family photos: imported {imported} from {source_dir}")
     return 0
 
