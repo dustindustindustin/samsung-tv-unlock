@@ -63,7 +63,8 @@ if (-not $Tizen) {
 }
 
 # Tizen's CLI expects sdb and the IDE tools on PATH.
-$TizenHome = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Tizen))
+$TizenBin = Split-Path -Parent $Tizen
+$TizenHome = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $TizenBin))
 $env:PATH = (Join-Path $TizenHome "tools") + ";" +
             (Join-Path $TizenHome "tools\ide\bin") + ";" + $env:PATH
 

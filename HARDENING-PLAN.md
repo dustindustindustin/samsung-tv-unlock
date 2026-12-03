@@ -208,7 +208,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] `tools/preview_server.py` remains the only supported browser path and binds loopback.
 - [x] The preview works with no `config.js`, no Tizen APIs, and no network.
 
-**Evidence:** `python -m unittest discover -s tests -t . -v` (17 tests) passes, including `tests/test_launcher_offline.py`, which scans the shipped files for beacons, remote URLs, remote scripts, and network privileges. `node --check apps/Launcher/main.js` passes.
+**Evidence:** `python -m unittest discover -s tests -t . -v` (27 tests) passes, including `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tests/test_wallpapers.py`. The offline test scans the shipped files for beacons, remote URLs, remote scripts, and network privileges; the package test zips the real launcher payload and inspects it; the wallpaper test covers catalog generation. `node --check apps/Launcher/main.js` passes.
 
 **Acceptance:** static scan of `apps/Launcher` finds no remote URL, beacon, WebSocket, dynamic script, or remote image path; the launcher starts, navigates, changes settings/wallpaper, and launches apps with the network disconnected; manifest diff shows only necessary privileges.
 

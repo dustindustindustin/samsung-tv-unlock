@@ -8,14 +8,14 @@
 > Read [`HARDENING-PLAN.md`](HARDENING-PLAN.md) and
 > [`CLEAN_HOME_SECURITY_REVIEW.md`](CLEAN_HOME_SECURITY_REVIEW.md) before installing.
 
-![Clean Home on the Crimson Bonsai wallpaper](docs/launcher.png)
+![Clean Home launcher](docs/launcher.png)
 
 ## What it is
 
 - App-card dock, **All apps**, clock, and a wallpaper picker.
 - Remote-first navigation: D-pad, OK, Back, and media keys.
 - Locally stored preferences (dock order, theme, wallpaper).
-- Bundled/local wallpapers and an optional family-photo carousel.
+- Local wallpapers you supply, plus an optional family-photo carousel.
 - A browser preview so you can iterate without a TV.
 
 ## What it deliberately does not do
@@ -156,7 +156,8 @@ bridge, and the TV agent are quarantined under
 
 ## Assets and licensing
 
-Bundled icons, fonts, and wallpapers are subject to their own licenses. The
-public release must use assets you have the right to redistribute; see the
-hardening plan's Phase 3. The original long-form README is preserved at
+Bundled icons and fonts are subject to their own licenses. The public release
+must use assets you have the right to redistribute; see the hardening plan's
+Phase 3. Wallpapers are user-supplied and never bundled. The original long-form
+README is preserved at
 [`experimental/docs/README-full.md`](experimental/docs/README-full.md).
