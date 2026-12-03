@@ -1,0 +1,99 @@
+"""Tests for the host-side preflight report. No TV required."""
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from home import preflight, probe
+from tests.home_fixtures import FakeAdapter, make_db
+
+
+def collect(root: Path, database: Path, **adapter_kwargs) -> Path:
+    snapshot = root / "snapshot"
+    probe.collect(FakeAdapter(database, **adapter_kwargs), snapshot)
+    return snapshot
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.database = make_db(self.root / "app-context.db")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_clean_snapshot_is_go(self):
+        snapshot = collect(self.root, self.database)
+        report = preflight.build(snapshot)
+        self.assertTrue(report.allowed, report.blockers)
+        self.assertEqual(report.blockers, [])
+        self.assertEqual(report.routing["mechanism"], "key_filter")
+        self.assertFalse(report.cold_boot["startup_appid_present"])
+        self.assertIsNone(report.cold_boot["startup_appid"])
+        self.assertEqual(report.home_rule["key"], "XF86Home")
+
+    def test_reports_a_present_cold_boot_key(self):
+        snapshot = collect(
+            self.root,
+            self.database,
+            vconf={"db/appfw/startup_appid": "org.tizen.tv-viewer"},
+        )
+        report = preflight.build(snapshot)
+        self.assertTrue(report.cold_boot["startup_appid_present"])
+        self.assertIn("physical test", report.cold_boot["status"])
+
+    def test_wrong_model_is_a_blocker(self):
+        snapshot = collect(self.root, self.database, model="UA65AU8000UXKE")
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(any("unsupported model" in item for item in report.blockers))
+
+    def test_duplicate_home_rule_is_a_blocker(self):
+        connection = sqlite3.connect(self.database)
+        connection.execute(
+            "INSERT INTO key_filter (appid, key, request, target_selector, args) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("com.samsung.tv.csfs", "XF86Home", "launch", "package:other", None),
+        )
+        connection.commit()
+        connection.close()
+        snapshot = collect(self.root, self.database)
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(any("XF86Home" in item for item in report.blockers))
+
+    def test_missing_home_rule_is_unresolved(self):
+        connection = sqlite3.connect(self.database)
+        connection.execute("DELETE FROM key_filter WHERE key = 'XF86Home'")
+        connection.commit()
+        connection.close()
+        snapshot = collect(self.root, self.database)
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertEqual(report.routing["mechanism"], "unresolved")
+
+    def test_empty_vconf_value_is_a_blocker(self):
+        snapshot = collect(self.root, self.database)
+        vconf = json.loads((snapshot / "vconf.json").read_text(encoding="utf-8"))
+        vconf["db/appfw/home_appid"] = ""
+        (snapshot / "vconf.json").write_text(
+            json.dumps(vconf, indent=2) + "\n", encoding="utf-8"
+        )
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(
+            any("db/appfw/home_appid" in item for item in report.blockers)
+        )
+
+    def test_report_format_is_operator_readable(self):
+        snapshot = collect(self.root, self.database)
+        text = preflight.format_report(preflight.build(snapshot))
+        self.assertIn("verdict: GO", text)
+        self.assertIn("routing:  key_filter", text)
+        self.assertIn("cold boot:", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

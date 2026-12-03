@@ -143,3 +143,53 @@ def check_managed_app(report: dict, app_id: str) -> dict | None:
     if len(matches) > 1:
         raise GuardError(f"managed_app contains {len(matches)} rows for {app_id}")
     return matches[0] if matches else None
+
+
+def _home_signature(report: dict):
+    rows = _row(report, "key_filter")
+    matches = [row for row in rows if row.get("key") == HOME_KEY]
+    if len(matches) != 1:
+        return f"{len(matches)} {HOME_KEY} rows"
+    row = matches[0]
+    return (row.get("appid"), row.get("target_selector"), row.get("args"))
+
+
+def check_drift(captured: dict, current: dict) -> list[str]:
+    """Return every difference that invalidates a captured baseline.
+
+    An empty list means ``current`` still describes the same device, schema, and
+    stock Home rule. Callers must stop when the list is non-empty; a drifted
+    baseline is not a licence to write.
+    """
+    problems: list[str] = []
+    for key in ("model", "firmware", "schema_hash", "app_id"):
+        if captured.get(key) != current.get(key):
+            problems.append(
+                f"{key} drifted: captured {captured.get(key)!r}, "
+                f"current {current.get(key)!r}"
+            )
+
+    try:
+        before = _home_signature(captured)
+        after = _home_signature(current)
+    except GuardError as exc:
+        problems.append(str(exc))
+    else:
+        if before != after:
+            problems.append(
+                f"the {HOME_KEY} rule drifted: captured {before!r}, current {after!r}"
+            )
+
+    app_id = str(captured.get("app_id") or DEFAULT_APP_ID)
+    try:
+        before_app = check_managed_app(captured, app_id)
+        after_app = check_managed_app(current, app_id)
+    except GuardError as exc:
+        problems.append(str(exc))
+    else:
+        if before_app != after_app:
+            problems.append(
+                f"managed_app {app_id} drifted: captured {before_app!r}, "
+                f"current {after_app!r}"
+            )
+    return problems
