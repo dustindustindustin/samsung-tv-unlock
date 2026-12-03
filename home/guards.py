@@ -1,0 +1,145 @@
+"""Validation that must pass before the Home database is touched."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+HOME_KEY = "XF86Home"
+STOCK_HOME_APPID = "com.samsung.tv.csfs"
+DEFAULT_APP_ID = "tvunlock02.Launcher"
+
+# The only device this plan is written for. H0 may record a different device in
+# non-strict mode, but an apply must refuse it.
+SUPPORTED_MODELS = frozenset({"QN85Q70AAFXZA"})
+SUPPORTED_FIRMWARES = frozenset({"T-NKM2AKUC-2310.0"})
+
+# Tizen app id: a 10-character package id, a dot, then the app name.
+APP_ID_RE = re.compile(r"^[A-Za-z0-9]{10}\.[A-Za-z0-9_.-]+$")
+
+
+class GuardError(ValueError):
+    """A safety precondition failed."""
+
+
+@dataclass(frozen=True)
+class DeviceFacts:
+    model: str
+    firmware: str
+    duid: str = ""
+    tizen: str = ""
+    sdb_version: str = ""
+
+
+@dataclass(frozen=True)
+class HomeRule:
+    appid: str
+    key: str
+    request: str | None
+    target_selector: str
+    args: str | None
+    rowid: int | None = None
+
+
+def check_app_id(app_id: str) -> str:
+    if not isinstance(app_id, str) or not APP_ID_RE.match(app_id):
+        raise GuardError(
+            "app id must look like a 10-character Tizen package plus '.' and an "
+            f"app name (got {app_id!r})"
+        )
+    if ".." in app_id or "/" in app_id or "\\" in app_id:
+        raise GuardError(f"unsafe app id: {app_id!r}")
+    return app_id
+
+
+def check_device(facts: DeviceFacts, *, strict: bool = True) -> DeviceFacts:
+    if not facts.model:
+        raise GuardError("device model is empty")
+    if not facts.firmware:
+        raise GuardError("firmware is empty; read it from the TV menu")
+    if strict:
+        if facts.model not in SUPPORTED_MODELS:
+            raise GuardError(
+                f"unsupported model {facts.model!r}; expected one of "
+                f"{sorted(SUPPORTED_MODELS)}"
+            )
+        if facts.firmware not in SUPPORTED_FIRMWARES:
+            raise GuardError(
+                f"unsupported firmware {facts.firmware!r}; expected one of "
+                f"{sorted(SUPPORTED_FIRMWARES)}"
+            )
+    return facts
+
+
+def check_schema(actual: str, expected: str | None) -> str:
+    if not expected:
+        raise GuardError("baseline has no schema fingerprint")
+    if actual != expected:
+        raise GuardError(
+            "database schema differs from the captured baseline; "
+            "re-run the read-only probe on this firmware"
+        )
+    return actual
+
+
+def _row(report: dict, table: str) -> list[dict]:
+    value = report.get(table)
+    if not isinstance(value, list):
+        raise GuardError(f"baseline is missing the {table} table")
+    if not all(isinstance(item, dict) for item in value):
+        raise GuardError(f"baseline {table} must be a list of objects")
+    return value
+
+
+def check_baseline(report: dict) -> HomeRule:
+    """Validate a captured baseline and return its stock Home rule."""
+    if not isinstance(report, dict):
+        raise GuardError("baseline must be an object")
+    for key in ("schema_version", "model", "firmware", "schema_hash"):
+        if not report.get(key):
+            raise GuardError(f"baseline is missing {key}")
+
+    check_device(
+        DeviceFacts(str(report["model"]), str(report["firmware"])), strict=True
+    )
+    if not isinstance(report["schema_hash"], str) or len(report["schema_hash"]) != 64:
+        raise GuardError("baseline schema_hash must be a 64-character hex digest")
+
+    key_filter = _row(report, "key_filter")
+    matches = [row for row in key_filter if row.get("key") == HOME_KEY]
+    if len(matches) != 1:
+        raise GuardError(
+            f"expected exactly one {HOME_KEY!r} row in key_filter, found {len(matches)}"
+        )
+    row = matches[0]
+    if row.get("appid") != STOCK_HOME_APPID:
+        raise GuardError(
+            f"{HOME_KEY!r} belongs to {row.get('appid')!r}, not "
+            f"{STOCK_HOME_APPID!r}; refusing to touch an unknown rule"
+        )
+    target = row.get("target_selector")
+    if not isinstance(target, str) or not target.startswith("package:"):
+        raise GuardError(
+            f"{HOME_KEY!r} target_selector is not a package selector: {target!r}"
+        )
+    rowid = row.get("rowid")
+    if rowid is not None and not isinstance(rowid, int):
+        raise GuardError(f"{HOME_KEY!r} rowid is not an integer: {rowid!r}")
+
+    return HomeRule(
+        appid=str(row["appid"]),
+        key=HOME_KEY,
+        request=row.get("request"),
+        target_selector=target,
+        args=row.get("args"),
+        rowid=rowid,
+    )
+
+
+def check_managed_app(report: dict, app_id: str) -> dict | None:
+    """Return the existing managed_app row for our app, if any."""
+    check_app_id(app_id)
+    rows = _row(report, "managed_app")
+    matches = [row for row in rows if row.get("appid") == app_id]
+    if len(matches) > 1:
+        raise GuardError(f"managed_app contains {len(matches)} rows for {app_id}")
+    return matches[0] if matches else None
