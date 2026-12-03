@@ -115,6 +115,7 @@ Tier-2 change with its own backup and recovery gate. Read
 - [ ] `python -m home preflight --snapshot snapshots\<stamp>` prints
       `verdict: GO`.
 - [ ] `preflight` reports `key_filter` (or the reason it is `unresolved`).
+- [ ] `preflight` reports whether the launcher package is in the app list.
 - [ ] `baseline.json` has exactly one `XF86Home` rule.
 - [ ] `home_appid`, `booting_appid_backup`, and `first_screen/type` are
       non-empty.

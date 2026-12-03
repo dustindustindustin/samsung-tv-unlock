@@ -34,7 +34,7 @@ an explicit owner gate.
 - [ ] H2 verified backup + no-op restore drill — needs the TV and the owner.
 - [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.
 
-Current test count: 98 (27 existing + 71 host-side Home tests). No TV has been
+Current test count: 100 (27 existing + 73 host-side Home tests). No TV has been
 contacted and no snapshot has been captured.
 
 ---

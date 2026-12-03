@@ -134,6 +134,19 @@ def build(snapshot: Path) -> PreflightReport:
     except guards.GuardError as exc:
         out.blockers.append(str(exc))
 
+    app_list_path = snapshot / "tv" / "app-list.txt"
+    listed: bool | None = None
+    if app_list_path.is_file():
+        listing = app_list_path.read_text(encoding="utf-8", errors="replace")
+        listed = app_id.split(".")[0] in listing
+    out.device["app_id"] = app_id
+    out.device["app_installed"] = listed
+    if listed is False:
+        out.warnings.append(
+            f"the launcher package {app_id.split('.')[0]!r} is not in the captured "
+            "app list; install it before H3"
+        )
+
     try:
         stock_rule = guards.check_baseline(baseline)
     except guards.GuardError as exc:

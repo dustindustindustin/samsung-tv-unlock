@@ -75,9 +75,10 @@ It prints `verdict: GO` only when all of these hold:
 - the three required vconf values are non-empty.
 
 It also reports which mechanism the firmware appears to use (`key_filter` or
-`unresolved`) and the cold-boot status. A missing `startup_appid` is recorded as
-`unknown`, not as success: it means a wall power cycle is expected to reach the
-stock viewer.
+`unresolved`), whether the launcher package appears in the captured app list,
+and the cold-boot status. A missing `startup_appid` is recorded as `unknown`,
+not as success: it means a wall power cycle is expected to reach the stock
+viewer. A launcher that is not installed yet is a warning, not a blocker, at H0.
 
 `GO` only clears the **backup gate**. It is not permission to apply anything.
 

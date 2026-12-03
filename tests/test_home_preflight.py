@@ -87,6 +87,20 @@ class PreflightTests(unittest.TestCase):
             any("db/appfw/home_appid" in item for item in report.blockers)
         )
 
+    def test_reports_whether_the_launcher_is_listed(self):
+        snapshot = collect(self.root, self.database)
+        report = preflight.build(snapshot)
+        self.assertIs(report.device["app_installed"], False)
+        self.assertTrue(
+            any("not in the captured app list" in item for item in report.warnings)
+        )
+
+    def test_app_install_state_is_unknown_without_a_list(self):
+        snapshot = collect(self.root, self.database)
+        (snapshot / "tv" / "app-list.txt").unlink()
+        report = preflight.build(snapshot)
+        self.assertIsNone(report.device["app_installed"])
+
     def test_report_format_is_operator_readable(self):
         snapshot = collect(self.root, self.database)
         text = preflight.format_report(preflight.build(snapshot))
