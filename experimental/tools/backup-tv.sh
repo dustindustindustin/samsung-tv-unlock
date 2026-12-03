@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This script collects certificates and tokens.
 # Back up everything this TV exposes to a normal developer connection.
 #
 #   tools/backup-tv.sh

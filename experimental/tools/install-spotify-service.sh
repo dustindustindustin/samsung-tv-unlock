@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This auto-starts the unauthenticated bridge.
 # Install the Spotify bridge as a macOS launchd service so it survives reboots.
 #
 #   SPOTIFY_CLIENT_ID=xxxx tools/install-spotify-service.sh

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. Defaults to 0.0.0.0, has no auth, and uses wildcard CORS.
 """Spotify Connect bridge for the TV launcher.
 
 Endpoints (CORS enabled, so the TV can call them directly):

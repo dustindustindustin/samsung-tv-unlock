@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. Restore overwrites the live app service database.
 """Home-app database backup/restore for this TV.
 
 Uses the SDB package-name workaround to run commands as SDK UID 901.

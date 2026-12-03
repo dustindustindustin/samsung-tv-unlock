@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This was the collector for the launcher telemetry.
 """Collector for the launcher's app-list dump."""
 import argparse, json, os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

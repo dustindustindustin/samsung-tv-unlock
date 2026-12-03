@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This writes live system databases and vconf.
 """One-step reversal: put the TV back to stock.
 
   tools/revert.py <TV-IP:PORT>

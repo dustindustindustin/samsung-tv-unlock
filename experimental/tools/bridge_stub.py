@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This is an unauthenticated remote command channel.
 """A throwaway bridge the TV agent can talk to.
 
 Serves the two endpoints the agent knows:

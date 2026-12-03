@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# QUARANTINED: unsupported and not part of the standalone release.
+# See experimental/README.md. This builds the old TV agent, not Clean Home.
 """Build the TV agent and install it over sdb.
 
     python3 tools/deploy.py build [--bridge URL]

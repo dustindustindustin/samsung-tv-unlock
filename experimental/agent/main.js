@@ -1,4 +1,7 @@
-/* TV Agent — Tizen web app.
+/* QUARANTINED: unsupported and not part of the standalone release.
+ * See experimental/README.md. This app polls an unauthenticated bridge.
+ *
+ * TV Agent — Tizen web app.
  *
  * Two jobs:
  *   1. Render the app grid and launch apps by Tizen app id.
