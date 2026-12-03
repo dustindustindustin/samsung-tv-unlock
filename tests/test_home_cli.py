@@ -96,6 +96,42 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("hash mismatch", err)
 
+    def test_preflight_and_backup_round_trip(self):
+        snapshot = self.root / "snapshot"
+        probe.collect(FakeAdapter(self.database), snapshot)
+
+        code, out, err = self.run_cli(
+            [
+                "preflight",
+                "--snapshot",
+                str(snapshot),
+                "--json-out",
+                str(self.root / "preflight.json"),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("verdict: GO", out)
+        self.assertTrue((self.root / "preflight.json").is_file())
+
+        bundle = self.root / "bundle"
+        code, out, err = self.run_cli(
+            ["backup", "--snapshot", str(snapshot), "--out", str(bundle)]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertTrue((bundle / "BACKUP.json").is_file())
+
+        code, out, err = self.run_cli(["check-backup", "--backup", str(bundle)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("backup: clean", out)
+
+    def test_preflight_returns_two_for_the_wrong_device(self):
+        snapshot = self.root / "snapshot"
+        probe.collect(FakeAdapter(self.database, model="UA65AU8000UXKE"), snapshot)
+        code, out, err = self.run_cli(["preflight", "--snapshot", str(snapshot)])
+        self.assertEqual(code, 2)
+        self.assertIn("verdict: NO-GO", out)
+        self.assertIn("unsupported model", out)
+
 
 if __name__ == "__main__":
     unittest.main()

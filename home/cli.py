@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import baseline as baseline_mod
-from . import guards, probe, transform
+from . import backup, guards, preflight, probe, transform
 
 
 def _probe(args) -> int:
@@ -65,6 +65,34 @@ def _verify(args) -> int:
     return 0
 
 
+def _preflight(args) -> int:
+    report = preflight.build(Path(args.snapshot))
+    if args.json_out:
+        path = Path(args.json_out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(report.as_dict(), indent=2) + "\n", encoding="utf-8"
+        )
+    print(preflight.format_report(report))
+    return 0 if report.allowed else 2
+
+
+def _backup(args) -> int:
+    manifest = backup.create(Path(args.snapshot), Path(args.out), note=args.note)
+    print(json.dumps(manifest, indent=2))
+    return 0
+
+
+def _check_backup(args) -> int:
+    errors = backup.verify(Path(args.backup))
+    if errors:
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        return 1
+    print("backup: clean")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m home")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -102,6 +130,21 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("verify", help="verify a captured snapshot")
     v.add_argument("--snapshot", required=True)
     v.set_defaults(func=_verify)
+
+    f = sub.add_parser("preflight", help="go/no-go analysis of a captured snapshot")
+    f.add_argument("--snapshot", required=True)
+    f.add_argument("--json-out", default="")
+    f.set_defaults(func=_preflight)
+
+    k = sub.add_parser("backup", help="create an offline recovery bundle")
+    k.add_argument("--snapshot", required=True)
+    k.add_argument("--out", required=True)
+    k.add_argument("--note", default="")
+    k.set_defaults(func=_backup)
+
+    c = sub.add_parser("check-backup", help="verify an offline recovery bundle")
+    c.add_argument("--backup", required=True)
+    c.set_defaults(func=_check_backup)
     return parser
 
 
@@ -110,7 +153,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (guards.GuardError, probe.ProbeError, transform.TransformError) as exc:
+    except (
+        guards.GuardError,
+        probe.ProbeError,
+        transform.TransformError,
+        preflight.PreflightError,
+        backup.BackupError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except Exception as exc:  # sdb/network errors are reported without a traceback
