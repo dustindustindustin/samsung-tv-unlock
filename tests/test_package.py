@@ -68,6 +68,16 @@ class PackageCheckTests(unittest.TestCase):
             errors = check_package.check(str(path))
             self.assertTrue(any("missing required file" in error for error in errors))
 
+    def test_real_launcher_payload_passes(self):
+        root = Path(__file__).resolve().parent.parent / "apps" / "Launcher"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "real.wgt"
+            with zipfile.ZipFile(path, "w") as archive:
+                for source in root.rglob("*"):
+                    if source.is_file() and "__pycache__" not in source.parts:
+                        archive.write(source, source.relative_to(root).as_posix())
+            self.assertEqual(check_package.check(str(path)), [])
+
     def test_not_a_zip_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.wgt"
