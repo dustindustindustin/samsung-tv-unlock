@@ -1,5 +1,5 @@
 build/
-agent/bridge.js
+experimental/agent/bridge.js
 __pycache__/
 *.pyc
 .venv/
@@ -11,8 +11,23 @@ signature1.xml
 apps/Launcher/config.js
 apps/Launcher/wallpapers/*.mp4
 apps/Launcher/wallpapers/*.jpg
+apps/Launcher/wallpapers/family/
+apps/Launcher/wallpapers/thumbs/
 PLAN-ambient-dashboard.md
 .DS_Store
 **/.DS_Store
+
+# local state, backups, and credentials
+.cleanhome/
+Backups/
+*.wgt
+*.bak
+*.pem
+*.p12
+*.key
+*.jks
+*.keystore
+*.token
+*.secret
 
 launcher-icon.png
