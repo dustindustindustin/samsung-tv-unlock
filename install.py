@@ -154,17 +154,13 @@ def set_app_name(name: str) -> None:
 def set_app_icon(data_url: str) -> None:
     value = str(data_url or "")
     header, _, payload = value.partition(",")
-    if header not in ("data:image/png;base64", "data:image/jpeg;base64"):
-        raise ValueError("icon must be a PNG or JPEG data URL")
+    if header != "data:image/png;base64":
+        raise ValueError("icon must be a PNG data URL")
     raw = base64.b64decode(payload, validate=True)
     if len(raw) > MAX_ICON:
         raise ValueError("icon is too large")
-    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
-        pass
-    elif raw.startswith(b"\xff\xd8\xff"):
-        pass
-    else:
-        raise ValueError("icon is not a valid PNG or JPEG")
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("icon is not a valid PNG")
     path = os.path.join(LAUNCHER, "icon.png")
     backup = os.path.join(SECRETS, "icon.png.bak")
     if not os.path.exists(backup):
