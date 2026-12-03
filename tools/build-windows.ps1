@@ -88,6 +88,9 @@ try {
         $forbiddenNames -contains $_.Name -or $forbiddenExtensions -contains $_.Extension
     } | Remove-Item -Force
 
+    & $Python (Join-Path $Root "tools\build-wallpaper-catalog.py") --launcher $StageLauncher
+    if ($LASTEXITCODE -ne 0) { throw "wallpaper catalog generation failed." }
+
     $allowFamily = $false
     if ($FamilyDir) {
         $resolvedFamily = (Resolve-Path $FamilyDir -ErrorAction Stop).Path

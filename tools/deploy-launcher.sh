@@ -24,6 +24,7 @@ rm -f "$STAGE/Launcher/config.js" "$STAGE/Launcher/config.example.js" \
       "$STAGE/Launcher/.DS_Store" "$STAGE/Launcher"/*.bak \
       "$STAGE/Launcher"/*.pem "$STAGE/Launcher"/*.p12
 find "$STAGE/Launcher" -name '.DS_Store' -delete 2>/dev/null || true
+"$PYTHON" "$ROOT/tools/build-wallpaper-catalog.py" --launcher "$STAGE/Launcher"
 "$PYTHON" "$ROOT/tools/prepare-family-wallpapers.py" --source "$FAMILY_DIR" --launcher "$STAGE/Launcher"
 
 export PATH="$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin:$PATH"

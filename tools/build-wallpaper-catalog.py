@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Generate wallpapers.json from the media actually present in a staged app.
+
+The repository ships no third-party wallpaper art. Dropping owned files into
+apps/Launcher/wallpapers/ (or a staged copy) is enough for the build to list
+them. Entries with an existing thumbnail get a thumb; images are marked still.
+
+    python tools/build-wallpaper-catalog.py --launcher build/stage/Launcher
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+VIDEO_SUFFIXES = {".mp4", ".webm", ".m4v"}
+
+
+def humanize(stem: str) -> str:
+    return stem.replace("-", " ").replace("_", " ").strip().title() or stem
+
+
+def existing_entries(catalog: Path) -> dict[str, dict]:
+    try:
+        data = json.loads(catalog.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, list):
+        return {}
+    return {item["id"]: item for item in data
+            if isinstance(item, dict) and isinstance(item.get("id"), str)}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--launcher", required=True, type=Path)
+    args = parser.parse_args()
+
+    launcher = args.launcher
+    wallpapers = launcher / "wallpapers"
+    thumbs = wallpapers / "thumbs"
+    catalog = launcher / "wallpapers.json"
+    previous = existing_entries(catalog)
+
+    entries = []
+    if wallpapers.is_dir():
+        for path in sorted(wallpapers.iterdir()):
+            if not path.is_file():
+                continue
+            suffix = path.suffix.lower()
+            if suffix not in IMAGE_SUFFIXES and suffix not in VIDEO_SUFFIXES:
+                continue
+            wallpaper_id = path.stem
+            thumb = thumbs / (path.stem + ".jpg")
+            old = previous.get(wallpaper_id, {})
+            entry = {
+                "id": wallpaper_id,
+                "name": old.get("name") or humanize(path.stem),
+                "category": old.get("category") or "local",
+                "file": "wallpapers/" + path.name,
+            }
+            if thumb.is_file():
+                entry["thumb"] = "wallpapers/thumbs/" + thumb.name
+            if suffix in IMAGE_SUFFIXES:
+                entry["still"] = True
+            entries.append(entry)
+
+    catalog.write_text(json.dumps(entries, indent=1) + "\n", encoding="utf-8")
+    print("wallpaper catalog: %d entries" % len(entries))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
