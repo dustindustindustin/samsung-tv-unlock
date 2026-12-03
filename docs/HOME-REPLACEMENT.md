@@ -22,6 +22,11 @@ If `api/v2` reports `firmwareVersion: "Unknown"`, read the firmware from
 python -m home probe --ip 192.168.4.32 --out snapshots\q70a-2026-12-03 --firmware T-NKM2AKUC-2310.0
 ```
 
+The snapshot is read-only toward system state. If a direct pull of the protected
+database is denied, the adapter may stage a temporary copy under the TV's SDK
+staging directory and removes it after the pull. It never edits the live
+database.
+
 The snapshot contains:
 
 ```text

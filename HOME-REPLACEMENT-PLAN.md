@@ -298,7 +298,9 @@ this ordering; a plain `tizen uninstall` must not be the documented first step.
 - Decide and record **which route this firmware uses** (DB rule, vconf, or
   manifest carrier). The probe writes nothing.
 - Emit `snapshots/<stamp>/` + `MANIFEST.json` + `SHA256SUMS`.
-- No writes, no secrets, no certificate copy.
+- No system-state writes. If a direct pull is denied, a temporary copy may be
+  staged under the TV's SDK staging directory and removed after the pull.
+- No secrets or certificate copy.
 
 **Gate:** owner reviews the facts and confirms the device matches the plan.
 **Evidence:** snapshot JSON, hashes, `sqlite3` output.

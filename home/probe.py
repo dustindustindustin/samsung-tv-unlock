@@ -1,4 +1,8 @@
-"""Read-only device snapshot. No writes to the TV and no secrets collected."""
+"""Read-only device snapshot. No system-state writes.
+
+If a direct pull is denied, the adapter may stage a temporary copy under the
+TV's SDK staging directory and removes it in a ``finally`` block.
+"""
 from __future__ import annotations
 
 import hashlib
