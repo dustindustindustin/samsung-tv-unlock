@@ -90,10 +90,17 @@ The stock Samsung interface is unaffected. No restore step is required.
 tools/preview.sh
 ```
 
+On Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/preview-windows.ps1
+```
+
 Serves `apps/Launcher` at `http://127.0.0.1:8090/`. The launcher detects the
 missing Tizen APIs and uses demo data.
 
-- `PORT=9000 tools/preview.sh` — different port
+- `PORT=9000 tools/preview.sh` — different port (Unix)
+- `... preview-windows.ps1 -Port 9000` — different port (Windows)
 - Edit `apps/Launcher/*` and refresh; no `.wgt` build needed
 
 ## Wallpapers (local, opt-in)
