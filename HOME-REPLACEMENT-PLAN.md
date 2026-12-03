@@ -24,13 +24,17 @@ an explicit owner gate.
 - [x] H0 read-only probe: `home/probe.py`, `home/sdb.py`, `python -m home probe`.
 - [x] H1 offline transformer: `home/transform.py`, `home/guards.py`,
       `home/baseline.py`, synthetic fixture tests.
+- [x] H0 analysis: `home/preflight.py`, `python -m home preflight` (go/no-go,
+      route choice, cold-boot status).
+- [x] H2 host side: `home/backup.py`, `python -m home backup` /
+      `check-backup` (verified offline bundle, two-copy workflow).
 - [x] Certificate and recovery docs: `docs/CERTIFICATE.md`,
       `docs/RECOVERY.md`, `docs/HOME-REPLACEMENT.md`.
 - [x] Tizen bootstrap script: `tools/setup-tizen.ps1` (run elevated).
 - [ ] H2 verified backup + no-op restore drill — needs the TV and the owner.
 - [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.
 
-Current test count: 58 (27 existing + 31 host-side Home tests). No TV has been
+Current test count: 98 (27 existing + 71 host-side Home tests). No TV has been
 contacted and no snapshot has been captured.
 
 ---
@@ -328,6 +332,10 @@ green. No TV contact.
 
 **Deliverable:** `home/backup.py`, `home/sdb.py` (single audited transport
 module), `tests/test_home_backup.py`.
+
+**Host-side status:** the verified bundle, two-copy workflow, and manifest are
+implemented and tested. The push/restore half is deliberately not written until
+the owner is present, because it is the first real TV write.
 
 - Pull, hash, integrity-check, two-copy verification.
 - Push the **unchanged** stock DB back; power-cycle; verify stock behaviour.

@@ -19,14 +19,21 @@ verified baseline and a restore path that has actually been tested.
    ```powershell
    python -m home probe --ip <TV-IP> --out snapshots\<stamp> [--firmware <string>]
    python -m home verify --snapshot snapshots\<stamp>
+   python -m home preflight --snapshot snapshots\<stamp> --json-out snapshots\<stamp>-preflight.json
    ```
-2. Confirm the snapshot contains:
+2. Confirm the preflight says `GO` and the snapshot contains:
    - `db/app-context.db` and any `-journal`/`-wal`/`-shm`;
    - `baseline.json` with exactly one `XF86Home` rule;
    - non-empty `home_appid`, `booting_appid_backup`, and `first_screen/type`;
    - the exact model and firmware.
-3. Copy the snapshot to a **second offline location** (another machine or USB).
-   The repository is not a backup: `snapshots/` is gitignored.
+3. Create the recovery bundle and copy it to a **second offline location**
+   (another machine or USB). The repository is not a backup: `snapshots/` is
+   gitignored.
+   ```powershell
+   python -m home backup --snapshot snapshots\<stamp> --out "%USERPROFILE%\Backups\cleanhome\<stamp>-a"
+   python -m home backup --snapshot snapshots\<stamp> --out E:\cleanhome\<stamp>-b
+   python -m home check-backup --backup "%USERPROFILE%\Backups\cleanhome\<stamp>-a"
+   ```
 4. Record the SHA-256 of the database and the `SHA256SUMS` file.
 5. **Restore drill:** push the unchanged stock DB back through the same
    transport, power-cycle, and verify that the TV boots and Samsung Home still

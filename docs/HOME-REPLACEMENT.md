@@ -1,8 +1,9 @@
 # Home replacement — host-side workflow
 
-**Status:** H0 (read-only probe) and H1 (offline transformer) are implemented.
-Nothing here writes to a TV yet. H2 — the verified backup and no-op restore
-drill — is the next gate and requires the TV.
+**Status:** H0 (read-only probe), H1 (offline transformer), and the host-side
+half of H2 (preflight + offline recovery bundle) are implemented. Nothing here
+writes to a TV yet. The H2 restore drill — pushing the unchanged stock DB and
+power-cycling — is the next gate and requires the TV and the owner.
 
 The standalone launcher remains the default release. This tooling is opt-in and
 is never packaged into the `.wgt`.
@@ -55,7 +56,53 @@ Stop if any required vconf value is empty, the DB fails `integrity_check`, there
 is not exactly one `XF86Home` rule, or the model/firmware is not the expected
 Q70A.
 
-## 2. Produce a candidate database offline
+## 2. Preflight: the go/no-go report
+
+`verify` proves the files were not altered. `preflight` turns the facts into the
+decision:
+
+```powershell
+python -m home preflight --snapshot snapshots\q70a-2026-12-03 `
+  --json-out snapshots\q70a-2026-12-03-preflight.json
+```
+
+It prints `verdict: GO` only when all of these hold:
+
+- the model and firmware are on the allowlist;
+- every recorded hash still matches and the DB passes `integrity_check`;
+- the baseline schema hash matches the captured database;
+- there is exactly one `XF86Home` rule owned by `com.samsung.tv.csfs`;
+- the three required vconf values are non-empty.
+
+It also reports which mechanism the firmware appears to use (`key_filter` or
+`unresolved`) and the cold-boot status. A missing `startup_appid` is recorded as
+`unknown`, not as success: it means a wall power cycle is expected to reach the
+stock viewer.
+
+`GO` only clears the **backup gate**. It is not permission to apply anything.
+
+## 3. Make the second offline copy
+
+The snapshot is already a copy of the stock DB, but the recovery bundle is the
+isolated, restore-ready artifact:
+
+```powershell
+python -m home backup --snapshot snapshots\q70a-2026-12-03 `
+  --out "%USERPROFILE%\Backups\cleanhome\q70a-2026-12-03-a" --note "copy A"
+python -m home backup --snapshot snapshots\q70a-2026-12-03 `
+  --out "E:\cleanhome-backups\q70a-2026-12-03-b" --note "copy B"
+python -m home check-backup --backup "%USERPROFILE%\Backups\cleanhome\q70a-2026-12-03-a"
+```
+
+The bundle copies the database, any sidecars, the baseline, vconf, and device
+facts; it writes `BACKUP.json` and `SHA256SUMS`, and re-checks the DB integrity.
+It refuses an unverified snapshot, an existing destination, or any hash
+mismatch. It never includes certificates or tokens.
+
+Keep copy B on a different device. A backup you have not verified and restored
+is a hypothesis.
+
+## 4. Produce a candidate database offline
 
 ```powershell
 python -m home transform `
@@ -81,7 +128,7 @@ The transformer:
 `--dry-run` proves the result and deletes the candidate. Remove `--dry-run` to
 keep `build\home\app-context-candidate.db` for the H2 review.
 
-## 3. What is still missing
+## 5. What is still missing
 
 The candidate is **not** installed by this tool. Before any TV write:
 
@@ -93,13 +140,16 @@ The candidate is **not** installed by this tool. Before any TV write:
 
 Until those pass, `home/` is a read-only and offline tool.
 
-## 4. Commands
+## 6. Commands
 
 ```text
-python -m home probe     --ip <TV-IP> --out <dir> [--firmware <string>]
-python -m home baseline  --db <db> --out <json> --model <model> --firmware <string>
-python -m home transform --source <db> --output <db> --baseline <json> [--dry-run]
-python -m home verify    --snapshot <dir>
+python -m home probe        --ip <TV-IP> --out <dir> [--firmware <string>]
+python -m home baseline     --db <db> --out <json> --model <model> --firmware <string>
+python -m home transform    --source <db> --output <db> --baseline <json> [--dry-run]
+python -m home verify       --snapshot <dir>
+python -m home preflight    --snapshot <dir> [--json-out <json>]
+python -m home backup       --snapshot <dir> --out <dir> [--note <text>]
+python -m home check-backup --backup <dir>
 ```
 
 The tests use synthetic databases and a fake adapter; no TV is required:

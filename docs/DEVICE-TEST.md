@@ -112,6 +112,9 @@ Tier-2 change with its own backup and recovery gate. Read
 - [ ] TV model and firmware match `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0`.
 - [ ] `python -m home probe --ip <TV-IP> --out snapshots\<stamp>` completes.
 - [ ] `python -m home verify --snapshot snapshots\<stamp>` prints `clean`.
+- [ ] `python -m home preflight --snapshot snapshots\<stamp>` prints
+      `verdict: GO`.
+- [ ] `preflight` reports `key_filter` (or the reason it is `unresolved`).
 - [ ] `baseline.json` has exactly one `XF86Home` rule.
 - [ ] `home_appid`, `booting_appid_backup`, and `first_screen/type` are
       non-empty.
@@ -120,7 +123,9 @@ Tier-2 change with its own backup and recovery gate. Read
 
 ### Backup gate
 
-- [ ] The stock DB and any sidecars are in the snapshot with matching hashes.
+- [ ] `python -m home backup` has produced two bundles in different locations.
+- [ ] `python -m home check-backup` prints `backup: clean` for each.
+- [ ] The stock DB and any sidecars are in the bundle with matching hashes.
 - [ ] The **unchanged** stock DB has been pushed back and the TV power-cycled.
 - [ ] The TV boots and Samsung Home still opens after that no-op restore.
 - [ ] If any of the above fails, stop. Do not apply the candidate.
