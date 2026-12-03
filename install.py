@@ -4,13 +4,16 @@
     python3 install.py
 
 It binds to 127.0.0.1 only, every API call carries a per-run token, and it stops
-with Ctrl+C. The wizard writes its own settings to ~/.cleanhome and calls the
-repo's existing scripts (tools/deploy-launcher.sh, tools/backup-tv.sh) for the
-actual work.
+with Ctrl+C. The wizard writes its own settings to ~/.cleanhome and calls
+tools/deploy-launcher.sh for the actual build and install. It does not perform
+backup, restore, Home-button, or system-database changes.
 """
 from __future__ import annotations
 
 import base64
+import binascii
+import hmac
+import ipaddress
 import json
 import os
 import re
@@ -19,6 +22,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -35,12 +39,88 @@ PORT = int(os.environ.get("PORT", "8765"))
 APP_ID = "tvunlock02.Launcher"
 TIZEN = os.path.expanduser("~/tizen-studio/tools/ide/bin/tizen")
 SDB = os.path.expanduser("~/tizen-studio/tools/sdb")
+MAX_BODY = 4 * 1024 * 1024
+MAX_ICON = 2 * 1024 * 1024
+MAX_LOG_LINES = 2000
+JOB_TIMEOUT = 900
+ALLOWED_ORIGINS = {
+    "http://127.0.0.1:%d" % PORT,
+    "http://localhost:%d" % PORT,
+}
+ALLOWED_HOSTS = {
+    "127.0.0.1:%d" % PORT,
+    "localhost:%d" % PORT,
+}
 
 _walls = os.path.join(LAUNCHER, "wallpapers")
 BG = os.path.join(_walls, "crimson-bonsai-minimalist.jpg")
 if not os.path.exists(BG):
     jpgs = sorted(f for f in os.listdir(_walls) if f.endswith(".jpg")) if os.path.isdir(_walls) else []
     BG = os.path.join(_walls, jpgs[0]) if jpgs else ""
+
+
+# ---------------------------------------------------------------- validation
+def validate_ip(value: str) -> str:
+    """Return a normalized local IPv4 address or raise ValueError."""
+    try:
+        ip = ipaddress.ip_address(str(value or "").strip())
+    except ValueError:
+        raise ValueError("invalid IP address")
+    if ip.version != 4:
+        raise ValueError("IPv4 address required")
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    if not (ip.is_private or ip.is_loopback or ip.is_link_local or ip in cgnat):
+        raise ValueError("TV address must be on the local network")
+    return str(ip)
+
+
+def validate_profile(value: str) -> str:
+    """Return a known certificate profile name or raise ValueError."""
+    value = str(value or "").strip()
+    if not value:
+        raise ValueError("certificate profile is required")
+    known = certificates()
+    if known:
+        if value not in known:
+            raise ValueError("unknown certificate profile")
+    elif not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", value):
+        raise ValueError("invalid certificate profile")
+    return value
+
+
+def validate_family_dir(value: str) -> str:
+    path = os.path.abspath(os.path.expanduser(str(value or "").strip()))
+    if not os.path.isdir(path):
+        raise ValueError("family photo directory not found")
+    return path
+
+
+def family_dir_or_default(value: str) -> str:
+    if not str(value or "").strip():
+        return os.path.expanduser("~/Pictures/Clean Home/Family")
+    return validate_family_dir(value)
+
+
+def _xml_text(value: str) -> str:
+    return (value.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;").replace("'", "&apos;"))
+
+
+def _atomic_write(path: str, data: bytes, mode: int | None = None) -> None:
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if mode is not None:
+            os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ---------------------------------------------------------------- settings
@@ -55,31 +135,41 @@ def read_settings() -> dict:
 
 def write_settings(data: dict) -> None:
     os.makedirs(SECRETS, mode=0o700, exist_ok=True)
-    with open(SETTINGS, "w") as f:
-        json.dump(data, f, indent=2)
+    raw = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+    _atomic_write(SETTINGS, raw, mode=0o600)
 
 
 def set_app_name(name: str) -> None:
     path = os.path.join(LAUNCHER, "config.xml")
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         xml = f.read()
     backup = os.path.join(SECRETS, "config.xml.bak")
     if not os.path.exists(backup):
         shutil.copy(path, backup)
-    safe = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    xml = re.sub(r"<name>.*?</name>", "<name>%s</name>" % safe, xml, count=1)
-    with open(path, "w") as f:
-        f.write(xml)
+    safe = _xml_text(str(name)[:60])
+    xml = re.sub(r"<name>.*?</name>", lambda _m: "<name>%s</name>" % safe, xml, count=1)
+    _atomic_write(path, xml.encode("utf-8"))
 
 
 def set_app_icon(data_url: str) -> None:
-    raw = base64.b64decode(data_url.split(",", 1)[-1])
+    value = str(data_url or "")
+    header, _, payload = value.partition(",")
+    if header not in ("data:image/png;base64", "data:image/jpeg;base64"):
+        raise ValueError("icon must be a PNG or JPEG data URL")
+    raw = base64.b64decode(payload, validate=True)
+    if len(raw) > MAX_ICON:
+        raise ValueError("icon is too large")
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        pass
+    elif raw.startswith(b"\xff\xd8\xff"):
+        pass
+    else:
+        raise ValueError("icon is not a valid PNG or JPEG")
     path = os.path.join(LAUNCHER, "icon.png")
     backup = os.path.join(SECRETS, "icon.png.bak")
     if not os.path.exists(backup):
         shutil.copy(path, backup)
-    with open(path, "wb") as f:
-        f.write(raw)
+    _atomic_write(path, raw)
 
 
 # ---------------------------------------------------------------- helpers
@@ -145,7 +235,29 @@ JOBS = {}
 JOBS_LOCK = threading.Lock()
 
 
-def run_job(args, env=None, label="") -> str:
+def _run_command(args, env=None):
+    proc = subprocess.Popen(
+        args,
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        env={**os.environ, **(env or {})},
+    )
+    try:
+        out, _ = proc.communicate(timeout=JOB_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, _ = proc.communicate()
+        lines = (out or "").splitlines()
+        lines.append("Error: timed out after %s seconds" % JOB_TIMEOUT)
+        return False, lines
+    return proc.returncode == 0, (out or "").splitlines()
+
+
+def run_job(commands, env=None, label="") -> str:
+    """Run one or more argv lists in order, stopping at the first failure."""
     job_id = secrets.token_hex(6)
     job = {"done": False, "ok": False, "log": [], "label": label}
     with JOBS_LOCK:
@@ -153,18 +265,14 @@ def run_job(args, env=None, label="") -> str:
 
     def work():
         try:
-            proc = subprocess.Popen(
-                args,
-                cwd=ROOT,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-                env={**os.environ, **(env or {})},
-            )
-            for line in proc.stdout:
-                job["log"].append(line.rstrip())
-            job["ok"] = proc.wait() == 0
+            ok = True
+            for args in commands:
+                good, lines = _run_command(args, env)
+                job["log"].extend(lines[:MAX_LOG_LINES])
+                if not good:
+                    ok = False
+                    break
+            job["ok"] = ok
         except Exception as exc:  # noqa: BLE001 - surface it in the log
             job["log"].append("Error: %s" % exc)
         finally:
@@ -192,9 +300,17 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj), "application/json")
 
     def _authorized(self) -> bool:
-        query = parse_qs(urlparse(self.path).query)
-        token = self.headers.get("X-Token") or query.get("t", [""])[0]
-        return token == TOKEN
+        token = self.headers.get("X-Token") or ""
+        return bool(token) and hmac.compare_digest(str(token), TOKEN)
+
+    def _origin_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").lower()
+        if host and host not in ALLOWED_HOSTS:
+            return False
+        origin = (self.headers.get("Origin") or "").rstrip("/").lower()
+        if origin and origin not in ALLOWED_ORIGINS:
+            return False
+        return True
 
     def _file(self, path, ctype):
         if os.path.exists(path):
@@ -229,32 +345,58 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            length = 0
+        if length < 0 or length > MAX_BODY:
+            return self._json({"error": "request too large"}, 413)
+        if not self._authorized() or not self._origin_ok():
+            return self._json({"error": "token"}, 403)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
-            body = {}
-        if not self._authorized():
-            return self._json({"error": "token"}, 403)
+            return self._json({"error": "invalid json"}, 400)
+        if not isinstance(body, dict):
+            return self._json({"error": "expected an object"}, 400)
 
         if path == "/api/settings":
+            patch = {}
+            try:
+                if "name" in body:
+                    patch["name"] = str(body["name"])[:60]
+                if "tvIp" in body:
+                    raw = str(body["tvIp"] or "").strip()
+                    patch["tvIp"] = validate_ip(raw) if raw else ""
+                if "profile" in body:
+                    raw = str(body["profile"] or "").strip()
+                    patch["profile"] = validate_profile(raw) if raw else ""
+                if "familyDir" in body:
+                    raw = str(body["familyDir"] or "").strip()
+                    patch["familyDir"] = validate_family_dir(raw) if raw else ""
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
             data = read_settings()
-            data.update({k: body[k] for k in ("name", "tvIp", "profile", "home", "familyDir") if k in body})
+            data.update(patch)
             write_settings(data)
-            if body.get("name"):
-                set_app_name(str(body["name"])[:60])
+            if patch.get("name"):
+                set_app_name(patch["name"])
             return self._json({"ok": True, "settings": data})
 
         if path == "/api/icon":
             if not body.get("data"):
                 return self._json({"error": "no data"}, 400)
-            set_app_icon(body["data"])
+            try:
+                set_app_icon(body["data"])
+            except (ValueError, binascii.Error) as exc:
+                return self._json({"error": str(exc)}, 400)
             return self._json({"ok": True})
 
         if path == "/api/connect":
-            ip = body.get("ip") or ""
-            if not ip:
-                return self._json({"error": "no ip"}, 400)
+            try:
+                ip = validate_ip(body.get("ip") or "")
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
             out = subprocess.run(
                 [SDB, "connect", "%s:26101" % ip], capture_output=True, text=True, timeout=30
             )
@@ -262,20 +404,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": "connected" in out.stdout, "log": out.stdout + devices.stdout})
 
         if path == "/api/install":
-            ip = body.get("ip") or ""
-            profile = body.get("profile") or "peregrine-samsung"
-            family_dir = body.get("familyDir") or os.path.expanduser("~/Pictures/Clean Home/Family")
-            if not ip:
-                return self._json({"error": "no ip"}, 400)
-            script = (
-                'set -e; export PATH="$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin:$PATH"; '
-                'sdb connect %s:26101 >/dev/null 2>&1 || true; PROFILE=%s tools/deploy-launcher.sh'
-                % (ip, profile)
-            )
-            return self._json({"job": run_job(["bash", "-lc", script], env={"CLEANHOME_FAMILY_DIR": family_dir}, label="install")})
+            try:
+                ip = validate_ip(body.get("ip") or "")
+                raw_profile = str(body.get("profile") or "").strip()
+                if not raw_profile:
+                    known = certificates()
+                    raw_profile = known[0] if known else "peregrine-samsung"
+                profile = validate_profile(raw_profile)
+                family_dir = family_dir_or_default(body.get("familyDir") or "")
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            commands = [
+                [SDB, "connect", "%s:26101" % ip],
+                ["bash", os.path.join(ROOT, "tools", "deploy-launcher.sh")],
+            ]
+            return self._json({
+                "job": run_job(
+                    commands,
+                    env={"PROFILE": profile, "CLEANHOME_FAMILY_DIR": family_dir},
+                    label="install",
+                )
+            })
 
         if path == "/api/backup":
-            return self._json({"job": run_job(["bash", "tools/backup-tv.sh"], label="backup")})
+            return self._json({"error": "backup is not part of the standalone edition"}, 410)
 
         if path == "/api/open":
             proc = subprocess.run(
