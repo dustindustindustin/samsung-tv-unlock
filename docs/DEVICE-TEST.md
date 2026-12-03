@@ -1,0 +1,101 @@
+# First device test
+
+This checklist is for the **standalone offline edition** only. It installs a
+normal Tizen developer app and does not change the Home button, boot settings,
+vconf, or any system database. The stock Samsung interface stays in place.
+
+Do **not** run anything under [`experimental/`](experimental/README.md) on a
+household TV.
+
+## 1. Prerequisites
+
+- TV model and firmware recorded from **Settings → Support → About This TV**.
+- Tizen Studio with the **TV extension** installed.
+- A Samsung author/distributor certificate tied to the TV's DUID.
+- Developer Mode enabled on the TV:
+  **Apps → App Settings** (enter `12345`) → **Developer Mode** on → set
+  **Host PC IP** to this computer → restart the TV.
+- The TV's LAN IP (for example `192.168.1.20`).
+- The TV and this computer on the same network.
+
+## 2. Build only (no TV contact)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert
+```
+
+Expected:
+
+- `build/CleanHome.wgt` exists.
+- `tools/check-package.py` prints `package check: clean` and a SHA-256.
+- The script prints “Nothing was sent to the TV.”
+
+Record the hash here:
+
+```
+sha256:
+commit:
+```
+
+## 3. Install explicitly
+
+Only after reviewing the package output:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert -Install -TvIp 192.168.1.20
+```
+
+Expected: `sdb connect` succeeds, `tizen install` reports success, and Clean
+Home launches once.
+
+If the TV rejects the install, stop. Capture the exact Tizen error. Do not
+change the TV's system state to work around it.
+
+## 4. What to verify
+
+- [ ] Clean Home appears in the TV's Apps list.
+- [ ] It launches from the Apps list.
+- [ ] The clock and app dock render; no blank screen.
+- [ ] D-pad moves focus; **OK** opens an app; **Back** returns.
+- [ ] **All apps**, **Refresh**, **Edit Home**, **App Store**, **Wallpaper**,
+      and **Settings** open without errors.
+- [ ] The wallpaper picker shows **Off** unless you supplied local media.
+- [ ] The physical **Home** key still opens Samsung's stock Home/Smart Hub.
+- [ ] Opening a streaming app and returning to Clean Home works.
+- [ ] A reboot/power cycle does not change the TV's Home behavior.
+- [ ] The app can be uninstalled normally.
+
+## 5. Network check
+
+The launcher should make **no outbound requests**. The TV OS and any streaming
+app you launch will have their own traffic; attribute only requests that appear
+when Clean Home is on screen.
+
+If you can capture traffic, record:
+
+```
+launcher requests observed:
+unexpected requests:
+```
+
+## 6. Uninstall / rollback
+
+```bash
+tizen uninstall -p tvunlock02.Launcher
+```
+
+Then confirm the stock UI and Home key still work. No restore step is needed
+because this edition does not modify system state.
+
+## 7. Stop conditions
+
+Stop and report before changing anything else if:
+
+- the app does not start because of the CSP or the removed `origin="*"`;
+- the TV logs a privilege or signature error;
+- the Home key no longer reaches Samsung's UI;
+- any unexpected outbound request is attributable to Clean Home;
+- the package check fails or the hash differs from the reviewed build.
+
+For a start failure, capture the Tizen console log first. Prefer narrowing the
+CSP over restoring broad network access.

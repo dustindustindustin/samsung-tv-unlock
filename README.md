@@ -70,6 +70,9 @@ The original full-scope tooling is quarantined under
 
 4. Open **Clean Home** from the TV's Apps list.
 
+Before the first install, read [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) for
+the package hash, expected behavior, network check, and uninstall steps.
+
 `tools/setup.sh` only installs a normal developer app. It does not change the
 Home button, boot configuration, or any system database.
 
