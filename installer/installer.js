@@ -7,7 +7,6 @@
     { id: "name", title: "Name and icon" },
     { id: "tv", title: "Your TV and developer mode" },
     { id: "install", title: "Install" },
-    { id: "home", title: "Home button (optional)" },
     { id: "done", title: "Done" }
   ];
 
@@ -82,8 +81,8 @@
       '<div class="card">' +
         '<div class="label">What this does</div>' +
         '<p class="hint" style="font-size:14px;color:var(--muted)">' +
-        "It installs Clean Home as a normal developer app over sdb. No root, no permanent change to the TV's software. " +
-        "The optional Home-button step is separate and reversible.</p>" +
+        "It installs Clean Home as a normal developer app over sdb. No root, and no permanent change to the TV's software. " +
+        "This build does not change the Home button, boot configuration, or system databases.</p>" +
       "</div>"
     );
   }
@@ -176,21 +175,6 @@
     );
   }
 
-  function stepHome() {
-    return (
-      '<div class="card">' +
-        '<div class="label">Make Home open Clean Home</div>' +
-        '<p class="hint" style="font-size:14px;color:var(--muted)">' +
-        "This is a separate, reversible database change on the TV (the Tizen 6.0 path in this repo). " +
-        "It changes the XF86Home route so the physical Home key opens Clean Home instead of Smart Hub. " +
-        "Back up the TV first so you can restore it.</p>" +
-        '<div class="row" style="margin-top:14px"><button type="button" class="ghost" id="backup-btn">Back up TV data</button>' +
-        '<a class="link" href="https://github.com/DavidNgugi/samsung-tv-unlock/blob/main/docs/HOME-BUTTON.md" target="_blank" rel="noreferrer">Read the steps</a></div>' +
-        '<div class="log" id="backup-log" hidden></div>' +
-      "</div>"
-    );
-  }
-
   function stepDone() {
     return (
       '<div class="card">' +
@@ -205,7 +189,7 @@
     );
   }
 
-  var RENDER = { welcome: stepWelcome, name: stepName, tv: stepTv, install: stepInstall, home: stepHome, done: stepDone };
+  var RENDER = { welcome: stepWelcome, name: stepName, tv: stepTv, install: stepInstall, done: stepDone };
 
   function render() {
     renderSidebar();
@@ -217,7 +201,6 @@
       name: "What Clean Home is called in the TV's app list, and the icon it shows there.",
       tv: "Find the TV on your network, then put it in Developer Mode so it accepts the install.",
       install: "Build and install the launcher on the TV. This is the step that changes the TV.",
-      home: "Optionally, make the TV's Home key open Clean Home instead of Samsung's Smart Hub.",
       done: "All set. Open Clean Home from the TV's Apps list or right here."
     };
     $("step-lede").textContent = ledes[step.id] || "";
@@ -256,9 +239,6 @@
     if (id === "install") {
       $("install-btn").addEventListener("click", install);
       if (state.job && !state.job.done) paintJob(state.job, "install-log", "install-status");
-    }
-    if (id === "home") {
-      $("backup-btn").addEventListener("click", backup);
     }
     if (id === "done") {
       $("open-btn").addEventListener("click", openLauncher);
@@ -309,16 +289,6 @@
     }).catch(function (error) {
       $("install-btn").disabled = false;
       $("install-status").textContent = "Install: " + error.message;
-    });
-  }
-
-  function backup() {
-    $("backup-log").hidden = false;
-    $("backup-log").textContent = "";
-    api("/api/backup", { method: "POST", body: JSON.stringify({}) }).then(function (data) {
-      pollJob(data.job, "backup-log", null);
-    }).catch(function (error) {
-      $("backup-log").textContent = "Backup: " + error.message;
     });
   }
 
