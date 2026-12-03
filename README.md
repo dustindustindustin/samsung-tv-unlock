@@ -93,6 +93,20 @@ missing Tizen APIs and uses demo data.
 - `PORT=9000 tools/preview.sh` — different port
 - Edit `apps/Launcher/*` and refresh; no `.wgt` build needed
 
+## Wallpapers (local, opt-in)
+
+This edition ships **no third-party wallpaper art**. The picker shows only
+**Off** until you add media you have the right to use:
+
+```text
+apps/Launcher/wallpapers/          # .mp4/.webm or .jpg/.png/.webp
+apps/Launcher/wallpapers/thumbs/   # optional <same-name>.jpg thumbnail
+```
+
+The build scans those folders and generates `wallpapers.json` for the package;
+it never fetches a wallpaper from the network. Files in `wallpapers/` and
+`wallpapers/thumbs/` are gitignored, so your own media stays out of Git.
+
 ## Family photo wallpapers (optional, local only)
 
 Put photos in a directory outside the repository:

@@ -224,24 +224,32 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] Removed the `config.js` dependency entirely (NEW-09); no token or machine-specific IP is packaged.
 - [x] Added `tools/check-package.py` and `tests/test_package.py`. The check fails on `tools/`, `agent/`, `experimental/`, `.git`, `config.js`, certificate/token patterns, private family media, network privileges, and outbound URLs. Both build scripts run it automatically and print the SHA-256.
 - [ ] Compare hashes across two clean builds and record the commit/inputs. The build currently records a hash but determinism is not yet proven.
-- [x] `wallpapers.json` entries are filtered to local paths and probed by thumbnail; missing assets are dropped instead of shown broken. **Still open:** replace third-party movie/car art with owned or licensed assets before a public release.
-- [ ] Add license/third-party notices; verify the right to redistribute every bundled icon, font, and wallpaper.
+- [x] Removed the third-party wallpaper catalog. `tools/build-wallpaper-catalog.py` generates `wallpapers.json` from the media actually present in the staged app; the source tree ships no movie/car art. Missing thumbnails are dropped, and the picker shows **Off** until you add owned files.
+- [ ] Add license/third-party notices; verify the right to redistribute every bundled icon and font (wallpapers are now user-supplied).
 - [x] Added `.gitattributes` (LF for scripts/source) and reviewed `.gitignore` for build output, secrets, backups, and private media.
 
 **Acceptance:** two clean builds produce the expected payload; package inspection passes; every asset has a license note; hash recorded.
 
 ---
 
-### Phase 4 — Verification and first device test (P1)
+### Phase 4 — Verification and first device test (P1) — **host-side checks done; TV test pending owner approval**
 
 **Goal:** Evidence that the reviewed package is safe and removable, with no unexplained traffic.
 
-- [ ] Static network audit: parse `apps/Launcher` and the built WGT for URLs, `fetch`, `sendBeacon`, `WebSocket`, `XMLHttpRequest`, dynamic `<script>`, and remote images.
-- [ ] Runtime offline test: start with the network disconnected; exercise startup, navigation, settings, wallpaper, app launch, and exit.
-- [ ] Network capture: document that the TV/OS and launched streaming apps have their own traffic; attribute only launcher-originated requests.
+- [x] Static network audit: `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tools/check-package.py` scan the source and a zip of the real launcher payload. They find no beacon, WebSocket, remote script, remote image, network privilege, or outbound URL.
+- [x] Preview runtime test (Chromium, loopback): the launcher loads with no JavaScript errors, opens **All apps**, navigates the rail and controls, opens the wallpaper picker, and shows the preview app-launch toast. The network log contains only same-origin assets; the only 404s were absent wallpaper thumbnails, which are now removed from the catalog.
+- [ ] TV runtime offline test: start with the TV's network disconnected; exercise startup, navigation, settings, wallpaper, app launch, and exit.
+- [ ] Network capture on the TV: document that the TV/OS and launched streaming apps have their own traffic; attribute only launcher-originated requests.
 - [ ] Device checklist from the review §7: manifest/package, static audit, offline runtime, remote input (D-pad/OK/Back/Home), app launch (Tessel/Jellyfin/known apps), return from apps, reboot/power cycle, Autorun Last App, uninstall/reinstall, long idle/resume, installer input tests, backup/export tests, update regression.
 - [ ] Prove ordinary uninstall: remove the app through Tizen app management, confirm the stock UI and Home still work, then reinstall only if desired.
-- [ ] Record residual risks and evidence in this document.
+- [x] Record residual risks in this document (below).
+
+**Residual risks before the first TV test:**
+- `background-support="disable"` is a deliberate change; the app may reload on resume instead of staying resident. Decide after the first device test.
+- The TV may reject the restrictive CSP or the removed `<access>` element. If the app fails to start, capture the Tizen console log before weakening anything; prefer narrowing the policy over restoring `origin="*"`.
+- Bundled icons and fonts still need a redistribution review; wallpapers are now user-supplied.
+- The package hash is recorded, but two-build determinism has not been proven.
+- The installer (`install.py`) is hardened but remains a developer tool, not part of the trusted release.
 
 **Acceptance / go-no-go:** no unresolved P0/P1 in the shipped scope; no unexplained launcher traffic; no privileged modifications; normal uninstall succeeds; stock behavior preserved.
 
@@ -303,11 +311,11 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 ## 9. Open questions for the owner
 
-1. **Scope:** Option A (standalone only), B (standalone + hardened installer), or C (full original)?
-2. **Music/weather UI:** remove entirely, or keep the UI and hide it when no local backend is configured?
-3. **Privileged tooling:** delete from this branch, or move to `experimental/` with warnings?
-4. **Wallpapers:** do you have redistribution rights for the movie/car art, or should the public build use a small owned/generic set?
-5. **First device test:** confirm the TV model/firmware and that you will keep the stock Home available and avoid the Home-button/DB path for this release.
+1. **First device test:** confirm the TV model/firmware and approve the first install. Keep the stock Home available; this branch does not touch the Home button or system databases.
+2. **Resume behavior:** after the first test, decide whether `background-support="disable"` is acceptable or whether staying resident is worth re-enabling it.
+3. **Icons and fonts:** confirm the right to redistribute the bundled brand marks and Outfit font, or replace them before a public release.
+4. **Quarantine:** keep `experimental/` as reference, or delete it from the public branch entirely?
+5. **Installer:** keep the hardened `install.py` as a developer tool, or remove it from the standalone release path?
 
 ---
 
