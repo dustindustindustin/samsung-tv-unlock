@@ -11,42 +11,6 @@
 (function () {
   "use strict";
 
-  // Tizen's Spotify Web Playback SDK iframe ships allow="encrypted-media" only;
-  // without "autoplay" the browser blocks its audio element (player stays
-  // paused, no sound). Force autoplay into every iframe's allow list.
-  (function forceIframeAutoplay() {
-    function fix(n) {
-      try {
-        if (!n || n.tagName !== "IFRAME") return;
-        var a = n.getAttribute("allow") || "";
-        if (a.indexOf("autoplay") < 0) n.setAttribute("allow", (a ? a + "; " : "") + "autoplay");
-      } catch (e) {}
-    }
-    var origCreate = document.createElement;
-    document.createElement = function (tag) {
-      var node = origCreate.apply(document, arguments);
-      fix(node);
-      return node;
-    };
-    try {
-      new MutationObserver(function (muts) {
-        for (var i = 0; i < muts.length; i++) {
-          var m = muts[i];
-          if (m.type === "childList") {
-            for (var j = 0; j < m.addedNodes.length; j++) fix(m.addedNodes[j]);
-          } else if (m.type === "attributes") {
-            fix(m.target);
-          }
-        }
-      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["allow"] });
-    } catch (e) {}
-    setInterval(function () {
-      var fs = document.querySelectorAll("iframe");
-      for (var i = 0; i < fs.length; i++) fix(fs[i]);
-    }, 2500);
-  })();
-
-  var DIAGNOSTICS = false; // in-app perf/dump beacons; off in normal builds
   var SELF = "tvunlock02.Launcher";
   var SETTINGS_APP = "com.samsung.tv.coba.setting";
   var SAMSUNG_HOME = "com.samsung.tv.csfs";
@@ -111,8 +75,6 @@
     titleKey: "",
     titleIndex: -1,
     focusedTile: null,
-    musicOpen: false,
-    musicIndex: 1,
     wallOpen: false,
     wallIndex: 1,
     controlsOpen: false,
@@ -146,10 +108,6 @@
     wallpaperStillNext: document.getElementById("wallpaper-still-next"),
     time: document.getElementById("time"),
     date: document.getElementById("date"),
-    weather: document.getElementById("weather"),
-    wxIcon: document.getElementById("wx-icon"),
-    wxTemp: document.getElementById("wx-temp"),
-    wxHilo: document.getElementById("wx-hilo"),
     controls: document.getElementById("controls"),
     controlsList: document.getElementById("controls-list"),
     utils: document.getElementById("utils"),
@@ -169,34 +127,8 @@
     wallpicker: document.getElementById("wallpicker"),
     wallgrid: document.getElementById("wallgrid"),
     glow: document.getElementById("glow"),
-    greeting: document.getElementById("greeting"),
-    npCard: document.getElementById("np-card"),
-    npArt: document.getElementById("np-art"),
-    npNote: document.getElementById("np-note"),
-    npTitle: document.getElementById("np-title"),
-    npArtist: document.getElementById("np-artist"),
-    npFill: document.getElementById("np-fill"),
-    npState: document.getElementById("np-state"),
-    music: document.getElementById("music"),
-    muArt: document.getElementById("mu-art"),
-    muNote: document.getElementById("mu-note"),
-    muTitle: document.getElementById("mu-title"),
-    muArtist: document.getElementById("mu-artist"),
-    muFill: document.getElementById("mu-fill"),
-    muPos: document.getElementById("mu-pos"),
-    muDur: document.getElementById("mu-dur"),
-    muBtns: document.querySelectorAll(".mu-btn")
+    greeting: document.getElementById("greeting")
   };
-
-  var SPOTIFY_URL = (window.TV_CONFIG && window.TV_CONFIG.spotifyUrl) ||
-    "http://192.168.100.24:8795";
-  var SPOTIFY_CLIENT_ID = (window.TV_CONFIG && window.TV_CONFIG.spotifyClientId) || "";
-  var SPOTIFY_REFRESH = (window.TV_CONFIG && window.TV_CONFIG.spotifyRefreshToken) || "";
-  var spotifyAccess = null;
-  var PLAY_ICON = '<svg viewBox="0 0 24 24" width="30" height="30" fill="#f3f5f8"><path d="M8 5l11 7-11 7z"/></svg>';
-  var PAUSE_ICON = '<svg viewBox="0 0 24 24" width="30" height="30" fill="#f3f5f8"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
-  var np = null;
-  var npTimer = null;
 
   // ---- live wallpaper (test) ----
   var WALLPAPERS = [
@@ -304,98 +236,6 @@
     toast("Wallpaper: " + wp.name);
   }
   function cycleWallpaper(dir) { setWallpaper(wallpaperIndex + (dir || 1)); }
-  function probeToast(msg) {
-    el.toast.textContent = msg;
-    el.toast.className = "toast show";
-    if (toast.timer) clearTimeout(toast.timer);
-    toast.timer = setTimeout(function () { el.toast.className = "toast"; }, 9000);
-  }
-  function probeEme() {
-    if (!navigator.requestMediaKeySystemAccess) { probeToast("EME: not available"); return; }
-    probeToast("EME: probing...");
-    var cfgs = [{ initDataTypes: ["cenc"],
-      audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }];
-    navigator.requestMediaKeySystemAccess("com.widevine.alpha", cfgs)
-      .then(function () { probeToast("EME: Widevine audio SUPPORTED"); })
-      .catch(function () { probeToast("EME: no Widevine audio"); });
-  }
-  function testTone() {
-    try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { probeToast("Sound: no AudioContext"); return; }
-      var ctx = new AC();
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.frequency.value = 660;
-      gain.gain.value = 0.06;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(function () { try { osc.stop(); ctx.close(); } catch (e) {} }, 1400);
-      probeToast("Sound: 660 Hz test tone playing");
-    } catch (e) {
-      probeToast("Sound: test failed");
-    }
-  }
-  var wallpaperResumeTimer = null;
-  function wallpaperMediaHold(hold) {
-    if (!el.wallpaper) return;
-    if (hold || sdkDeviceId) {
-      if (wallpaperResumeTimer) { clearTimeout(wallpaperResumeTimer); wallpaperResumeTimer = null; }
-      try { el.wallpaper.pause(); } catch (e) {}
-      // Fully release the <video> media element; pausing alone still holds the
-      // decoder/pipeline and Tizen reclaims it from Spotify after a few seconds.
-      if (el.wallpaper.getAttribute("src")) {
-        el.wallpaper.removeAttribute("src");
-        try { el.wallpaper.load(); } catch (e) {}
-      }
-      if (el.wallpaperStill && el.wallpaperStill.getAttribute("src")) el.wallpaperStill.classList.add("on");
-      if (el.wallpaperStillNext && el.wallpaperStillNext.getAttribute("src")) el.wallpaperStillNext.classList.add("on");
-    } else {
-      if (wallpaperResumeTimer) clearTimeout(wallpaperResumeTimer);
-      wallpaperResumeTimer = setTimeout(function () {
-        wallpaperResumeTimer = null;
-        var wp = WALLPAPERS[wallpaperIndex];
-        if (wp && wp.file && !isStillWallpaper(wp)) {
-          if (el.wallpaper.getAttribute("src") !== wp.file) el.wallpaper.src = wp.file;
-          el.wallpaper.classList.add("on");
-          el.wallpaperDim.classList.add("on");
-          try { el.wallpaper.play(); } catch (e) {}
-        } else if (wp && isStillWallpaper(wp)) {
-          el.wallpaper.classList.remove("on");
-          el.wallpaperDim.classList.add("on");
-          if (el.wallpaperStill) el.wallpaperStill.classList.add("on");
-        }
-        if (el.wallpaperStill && (!wp || !isStillWallpaper(wp))) el.wallpaperStill.classList.remove("on");
-        if (el.wallpaperStillNext && (!wp || !isStillWallpaper(wp))) el.wallpaperStillNext.classList.remove("on");
-      }, 1600);
-    }
-  }
-  function sdkDiag() {
-    var out = "SDK";
-    var ifr = document.querySelectorAll("iframe");
-    var aud = document.querySelectorAll("audio");
-    out += " ifr=" + ifr.length + " aud=" + aud.length;
-    if (ifr[0]) {
-      var f = ifr[0];
-      out += " sbx=" + (f.getAttribute("sandbox") || "-");
-      var before = String(f.allow || "-").slice(0, 12);
-      try { f.setAttribute("allow", "autoplay; encrypted-media; fullscreen"); } catch (e) {}
-      out += " before=" + before + " now=" + String(f.allow || "-").slice(0, 24);
-    }
-    for (var i = 0; i < aud.length && i < 2; i++) {
-      out += " [m" + (aud[i].muted ? 1 : 0) + "p" + (aud[i].paused ? 1 : 0) + "v" + Math.round(aud[i].volume * 100) + "]";
-      try { if (aud[i].muted) aud[i].muted = false; if (aud[i].paused) aud[i].play(); } catch (e) {}
-    }
-    if (!sdkPlayer) { probeToast(out + " no-player"); return; }
-    sdkPlayer.getVolume().then(function (v) {
-      out += " vol=" + Math.round(v * 100);
-      return sdkPlayer.getCurrentState();
-    }).then(function (st) {
-      out += st ? (" paused=" + st.paused) : " state=null";
-      probeToast(out);
-    }).catch(function () { probeToast(out + " ERR"); });
-  }
   function applySavedWallpaper() {
     var id = "";
     try { id = localStorage.getItem("tv-wallpaper") || ""; } catch (e) {}
@@ -417,6 +257,21 @@
       scheduleFamilyCarousel();
     }
   }
+  function availableWallpapers(list, done) {
+    var checks = list.map(function (wp) {
+      if (!wp.thumb) return Promise.resolve(true);
+      return new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () { resolve(true); };
+        img.onerror = function () { resolve(false); };
+        img.src = safeLocalAsset(wp.thumb);
+      });
+    });
+    Promise.all(checks).then(function (flags) {
+      done(list.filter(function (_, i) { return flags[i]; }));
+    }).catch(function () { done(list); });
+  }
+
   function loadWallpaperCatalog() {
     var settled = false;
     function settle() {
@@ -435,18 +290,26 @@
       if (!Array.isArray(list) || !list.length) { settle(); return; }
       var off = WALLPAPERS.filter(function (w) { return !w.file; });
       var known = {}; WALLPAPERS.forEach(function (w) { known[w.id] = true; });
-      var extra = list.filter(function (w) { return w && w.file && !known[w.id]; })
-        .map(function (w) { return { id: w.id, name: w.name || w.id, file: w.file, thumb: w.thumb, category: w.category }; });
-      if (extra.length) WALLPAPERS = off.concat(WALLPAPERS.filter(function (w) { return w.file; }), extra);
-      try {
-        if (hasTizen() && !localStorage.getItem("family-wallpapers-v1")) {
-          localStorage.setItem("tv-wallpaper", "family-david-liz-2");
-          localStorage.setItem("family-wallpapers-v1", "1");
-        }
-      } catch (e) {}
-      if (state.wallOpen) renderWallPicker();
-      restoreFamilyCarousel();
-      settle();
+      var extra = list.filter(function (w) {
+        return w && w.id && safeLocalAsset(w.file) && !known[w.id];
+      }).map(function (w) {
+        return {
+          id: String(w.id),
+          name: String(w.name || w.id),
+          file: safeLocalAsset(w.file),
+          thumb: safeLocalAsset(w.thumb),
+          category: w.category
+        };
+      });
+      var merged = extra.length
+        ? off.concat(WALLPAPERS.filter(function (w) { return w.file; }), extra)
+        : WALLPAPERS;
+      availableWallpapers(merged, function (filtered) {
+        WALLPAPERS = filtered.length ? filtered : off;
+        if (state.wallOpen) renderWallPicker();
+        restoreFamilyCarousel();
+        settle();
+      });
     }).catch(settle);
   }
   function wallpaperFocus() {
@@ -540,7 +403,6 @@
     { key: "settings", label: "TV settings", icon: "icons/gear.svg" },
     { key: "theme", label: "Theme", icon: "icons/theme.svg" },
     { key: "family-carousel", label: "Family carousel", icon: "icons/theme.svg" },
-    { key: "diag", label: "Diag", icon: "icons/diag.svg" },
     { key: "home", label: "Samsung Home", icon: "icons/home.svg" }
   ];
   function hdmiConnected(port) {
@@ -637,7 +499,6 @@
       }
       return;
     }
-    if (item.key === "diag") { sdkDiag(); return; }
     if (item.key === "home") { launch({ id: SAMSUNG_HOME, name: "Samsung Home" }); return; }
   }
 
@@ -855,12 +716,38 @@
   }
 
   // ---------------------------------------------------------------- render
+  /* App metadata comes from the TV, so treat iconPath as untrusted. Only local
+   * relative paths and file:// URLs are allowed; a remote URL is dropped. */
+  function safeIconPath(value) {
+    var path = String(value || "").trim();
+    if (!path || path.length > 512) return "";
+    if (/[\u0000-\u001f\\]/.test(path)) return "";
+    if (/^(?:https?|data|javascript|blob|ftp):/i.test(path)) return "";
+    if (path.indexOf("//") === 0) return "";
+    if (/^file:\/\//i.test(path)) return path;
+    if (path.charAt(0) === "/") return path;
+    if (/^[a-z0-9._-]+(?:\/[a-z0-9._-]+)*$/i.test(path)) return path;
+    return "";
+  }
+
+  /* Wallpaper entries are local package assets; reject any scheme or
+   * protocol-relative value so a edited catalog cannot trigger a request. */
+  function safeLocalAsset(value) {
+    var path = String(value || "").trim();
+    if (!path || path.length > 512) return "";
+    if (/[\u0000-\u001f\\]/.test(path)) return "";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return "";
+    if (path.indexOf("//") === 0) return "";
+    return path;
+  }
+
   function tile(app, index) {
     var node = document.createElement("div");
     node.className = "tile";
     node.setAttribute("data-index", index);
 
     var brand = brandFor(app.name);
+    var iconSrc = safeIconPath(app.iconPath);
     if (brand && brand.dark) node.className += " dark";
 
     if (app.id === LIVETV_APP) {
@@ -889,7 +776,7 @@
       card.alt = "";
       card.src = brand.icon;
       node.appendChild(card);
-    } else if (app.iconPath) {
+    } else if (iconSrc) {
       // The TV's own app card (Netflix wordmark, Prime blue card…)
       var img = document.createElement("img");
       img.className = "appicon";
@@ -909,7 +796,7 @@
           node.appendChild(mark);
         }
       };
-      img.src = app.iconPath;
+      img.src = iconSrc;
       node.appendChild(img);
     } else if (brand && brand.icon) {
       var logo = document.createElement("img");
@@ -977,7 +864,6 @@
       return "Not connected";
     }
     return [
-      { key: "music", label: "Music", sub: "Spotify" },
       { key: "wifi", label: "Wi-Fi", sub: state.network === "WIFI" && state.wifiStatus !== "OFF" ? (state.wifiSsid || "Connected") : (state.network === "ETHERNET" ? "Ethernet" : "No network"), up: (state.network === "WIFI" && state.wifiStatus !== "OFF") || state.network === "ETHERNET" },
       { key: "hdmi1", label: "HDMI 1", sub: hdmiStatus(1), up: hdmiStatus(1) === "Connected" },
       { key: "hdmi2", label: "HDMI 2", sub: hdmiStatus(2), up: hdmiStatus(2) === "Connected" },
@@ -1086,10 +972,6 @@
     plate.style.opacity = "1";
   }
 
-  function setText(node, value) {
-    if (node && node.textContent !== value) node.textContent = value;
-  }
-
   function showTitle(key, labels, index) {
     if (!el.titleStack) return;
     if (state.titleKey !== key) {
@@ -1145,7 +1027,6 @@
 
   function paintFocus() {
     setGlow(null);
-    if (el.npCard) el.npCard.classList.remove("focus");
 
     if (state.view === "grid") {
       var gridNodes = el.grid.querySelectorAll(".tile");
@@ -1174,19 +1055,6 @@
       setStack(el.eyebrowStack, "quick");
       showTitle("rail", railItems().map(function (r) { return r.label; }), state.railIndex);
       setStack(el.subStack, "quick");
-      return;
-    }
-
-    if (state.zone === "card") {
-      setFocusedTile(null);
-      movePlate(el.dockPlate, null);
-      movePlate(el.gridPlate, null);
-      setChips(el.utils, -1);
-      setChips(el.rail, -1);
-      el.npCard.classList.add("focus");
-      setStack(el.eyebrowStack, "music");
-      showTitle("music", [np ? np.title : "Now playing"], 0);
-      setStack(el.subStack, "music");
       return;
     }
 
@@ -1284,267 +1152,6 @@
     paintFocus();
   }
 
-  function fmtTime(ms) {
-    var total = Math.round((ms || 0) / 1000);
-    return Math.floor(total / 60) + ":" + ("0" + (total % 60)).slice(-2);
-  }
-
-  function renderMusicPanel() {
-    if (!np) return;
-    setText(el.muTitle, np.title || "");
-    setText(el.muArtist, np.artist || "");
-    var pct = np.duration_ms ? Math.max(0, Math.min(100, np.progress_ms / np.duration_ms * 100)) : 0;
-    el.muFill.style.width = pct + "%";
-    setText(el.muPos, fmtTime(np.progress_ms));
-    setText(el.muDur, fmtTime(np.duration_ms));
-    if (np.art) {
-      if (el.muArt.getAttribute("src") !== np.art) el.muArt.src = np.art;
-      el.muArt.classList.add("on");
-      el.muNote.style.display = "none";
-    } else {
-      el.muArt.classList.remove("on");
-      el.muNote.style.display = "flex";
-    }
-    if (state.lastPlaying !== np.playing) {
-      state.lastPlaying = np.playing;
-      if (el.muBtns[1]) el.muBtns[1].innerHTML = np.playing ? PAUSE_ICON : PLAY_ICON;
-    }
-  }
-
-  function renderNowPlaying() {
-    if (!np || !np.title) {
-      el.npCard.hidden = false;
-      setText(el.npTitle, "Nothing playing");
-      setText(el.npArtist, "Press OK to play on TV");
-      el.npFill.style.width = "0%";
-      if (el.npArt.getAttribute("src") !== "icons/cd.svg") el.npArt.src = "icons/cd.svg";
-      el.npArt.classList.add("on");
-      el.npNote.style.display = "none";
-      el.npState.innerHTML = PLAY_ICON;
-      return;
-    }
-    el.npCard.hidden = false;
-    setText(el.npTitle, np.title);
-    setText(el.npArtist, np.artist || "");
-    var pct = np.duration_ms ? Math.max(0, Math.min(100, np.progress_ms / np.duration_ms * 100)) : 0;
-    el.npFill.style.width = pct + "%";
-    if (np.art) {
-      if (el.npArt.getAttribute("src") !== np.art) el.npArt.src = np.art;
-      el.npArt.classList.add("on");
-      el.npNote.style.display = "none";
-    } else {
-      el.npArt.classList.remove("on");
-      el.npNote.style.display = "flex";
-    }
-    el.npState.innerHTML = np.playing ? PAUSE_ICON : PLAY_ICON;
-    if (state.musicOpen) renderMusicPanel();
-  }
-
-  function spotifyRefreshToken() {
-    if (spotifyAccess && Date.now() < spotifyAccess.expiresAt - 30000) return Promise.resolve();
-    if (!SPOTIFY_CLIENT_ID || !SPOTIFY_REFRESH) return Promise.reject(new Error("no token"));
-    var body = new URLSearchParams();
-    body.append("grant_type", "refresh_token");
-    body.append("refresh_token", SPOTIFY_REFRESH);
-    body.append("client_id", SPOTIFY_CLIENT_ID);
-    return fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString()
-    }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.access_token) throw new Error("refresh failed");
-      spotifyAccess = { token: j.access_token, expiresAt: Date.now() + (j.expires_in || 3600) * 1000 };
-    });
-  }
-
-  function spotifyApi(path, method, query, body) {
-    return spotifyRefreshToken().then(function () {
-      var opts = { method: method || "GET",
-        headers: { "Authorization": "Bearer " + spotifyAccess.token, "Content-Type": "application/json" },
-        cache: "no-store" };
-      if (body !== undefined) opts.body = JSON.stringify(body);
-      return fetch("https://api.spotify.com/v1" + path + (query ? "?" + query : ""), opts);
-    });
-  }
-
-  var sdkPlayer = null;
-  var sdkDeviceId = null;
-  var sdkLastTrack = null;
-  var sdkLastActivate = 0;
-  function keepSdkActive() {
-    if (!sdkPlayer || !sdkPlayer.activateElement) return;
-    if (Date.now() - sdkLastActivate < 1800) return;
-    sdkLastActivate = Date.now();
-    try { sdkPlayer.activateElement(); } catch (e) {}
-  }
-  function initSpotifySdk() {
-    if (!window.Spotify || !window.Spotify.Player || sdkPlayer) return;
-    sdkPlayer = new window.Spotify.Player({
-      name: "Clean Home TV",
-      getOAuthToken: function (cb) {
-        spotifyRefreshToken().then(function () { cb(spotifyAccess.token); })
-          .catch(function () { cb(""); });
-      }
-    });
-    sdkPlayer.addListener("ready", function (d) {
-      sdkDeviceId = d.device_id;
-      if (sdkPlayer.activateElement) { try { sdkPlayer.activateElement(); } catch (e) {} }
-      toast("Spotify: in-app player ready");
-    });
-    sdkPlayer.addListener("not_ready", function () { sdkDeviceId = null; wallpaperMediaHold(false); });
-    sdkPlayer.addListener("player_state_changed", function (st) {
-      if (!st) return;
-      var t = st.track_window && st.track_window.current_track;
-      if (!t) return;
-      var imgs = (t.album && t.album.images) || [];
-      np = {
-        playing: !st.paused,
-        title: t.name || "",
-        artist: (t.artists || []).map(function (a) { return a.name; }).join(", "),
-        art: imgs.length ? imgs[0].url : "",
-        progress_ms: st.position || 0,
-        duration_ms: st.duration || 0
-      };
-      var tid = t.id || t.uri || "";
-      if (tid !== sdkLastTrack) {
-        sdkLastTrack = tid;
-        setTimeout(function () {
-          if (sdkPlayer && sdkPlayer.activateElement) { try { sdkPlayer.activateElement(); } catch (e) {} }
-        }, 600);
-      }
-      renderNowPlaying();
-      wallpaperMediaHold(!st.paused);
-    });
-    sdkPlayer.connect();
-  }
-  window.onSpotifyWebPlaybackSDKReady = initSpotifySdk;
-
-  function spotifyPlayOnTV(retry) {
-    retry = retry || 0;
-    if (sdkDeviceId) {
-      if (sdkPlayer && sdkPlayer.activateElement) {
-        try { sdkPlayer.activateElement(); } catch (e) {}
-      }
-      if (sdkPlayer && sdkPlayer.resume) {
-        try { sdkPlayer.resume().catch(function () {}); } catch (e) {}
-      }
-      spotifyApi("/me/player", "PUT", null, { device_ids: [sdkDeviceId], play: true }).then(function (res) {
-        toast("SDK transfer: " + res.status);
-        wallpaperMediaHold(true);
-        setTimeout(pollSpotify, 800);
-      }).catch(function () { toast("Could not start playback"); });
-      return;
-    }
-    spotifyApi("/me/player/devices").then(function (res) { return res.json(); }).then(function (data) {
-      var devices = (data && data.devices) || [];
-      var tv = null;
-      for (var i = 0; i < devices.length; i++) {
-        var n = (devices[i].name || "").toLowerCase();
-        if (n.indexOf("tv") >= 0 || n.indexOf("samsung") >= 0 || n.indexOf("au8000") >= 0) { tv = devices[i]; break; }
-      }
-      if (!tv && devices.length) tv = devices[devices.length - 1];
-      if (!tv) {
-        if (retry < 2) {
-          try { window.tizen.application.launch("rJeHak5zRg.Spotify", function () {}, function () {}); } catch (e) {}
-          setTimeout(function () { spotifyPlayOnTV(retry + 1); }, 4000);
-        } else {
-          toast("Open Spotify on the TV once, then try again");
-        }
-        return;
-      }
-      spotifyApi("/me/player", "PUT", null, { device_ids: [tv.id], play: true }).then(function () {
-        toast("Playing on " + tv.name);
-        // Keep the music, but come straight back to Clean Home so the app
-        // only flashes instead of staying on screen.
-        setTimeout(function () {
-          try { window.tizen.application.launch("tvunlock02.Launcher", function () {}, function () {}); } catch (e) {}
-        }, 1200);
-        setTimeout(pollSpotify, 1600);
-      }).catch(function () { toast("Could not start playback"); });
-    }).catch(function () { toast("Spotify is not reachable"); });
-  }
-
-  function pollSpotify() {
-    clearTimeout(npTimer);
-    if (!SPOTIFY_CLIENT_ID || !SPOTIFY_REFRESH) {
-      if (el.npCard) el.npCard.hidden = true;
-      npTimer = setTimeout(pollSpotify, 30000);
-      return;
-    }
-    spotifyApi("/me/player/currently-playing").then(function (res) {
-      if (res.status === 204) return { playing: false };
-      return res.json();
-    }).then(function (data) {
-      if (!data || !data.item) {
-        np = { playing: false };
-      } else {
-        var item = data.item;
-        var images = (item.album && item.album.images) || [];
-        np = {
-          playing: !!data.is_playing,
-          title: item.name || "",
-          artist: (item.artists || []).map(function (a) { return a.name; }).join(", "),
-          art: images.length ? images[0].url : "",
-          progress_ms: data.progress_ms || 0,
-          duration_ms: item.duration_ms || 0
-        };
-      }
-      renderNowPlaying();
-      npTimer = setTimeout(pollSpotify, 6000);
-    }).catch(function () {
-      if (el.npCard) el.npCard.hidden = true;
-      npTimer = setTimeout(pollSpotify, 15000);
-    });
-  }
-
-  function spotifyControl(action) {
-    if (!SPOTIFY_CLIENT_ID || !SPOTIFY_REFRESH) { toast("Spotify is not set up"); return; }
-    if (action === "toggle") action = (np && np.playing) ? "pause" : "play";
-    var path, method;
-    if (action === "play") { path = "/me/player/play"; method = "PUT"; }
-    else if (action === "pause") { path = "/me/player/pause"; method = "PUT"; }
-    else if (action === "next") { path = "/me/player/next"; method = "POST"; }
-    else if (action === "previous") { path = "/me/player/previous"; method = "POST"; }
-    else return;
-    if (np && (action === "play" || action === "pause")) {
-      np.playing = action === "play";
-      renderNowPlaying();
-    }
-    spotifyApi(path, method).then(function () {
-      setTimeout(pollSpotify, 900);
-    }).catch(function () {
-      toast("Spotify is not reachable");
-    });
-  }
-
-  function updateMusicFocus() {
-    for (var i = 0; i < el.muBtns.length; i++) {
-      el.muBtns[i].className = i === state.musicIndex ? "mu-btn focus" : "mu-btn";
-    }
-  }
-
-  function openMusic() {
-    state.musicOpen = true;
-    state.musicIndex = 1;
-    if (el.music) el.music.hidden = false;
-    renderNowPlaying();
-    renderMusicPanel();
-    updateMusicFocus();
-  }
-
-  function closeMusic() {
-    state.musicOpen = false;
-    if (el.music) el.music.hidden = true;
-    paintFocus();
-  }
-
-  function musicActivate() {
-    if (state.musicIndex === 0) spotifyControl("previous");
-    else if (state.musicIndex === 2) spotifyControl("next");
-    else if (np && np.playing) spotifyControl("pause");
-    else spotifyPlayOnTV();
-  }
-
   function switchSource(name) {
     if (!hasTizen()) { toast("Preview: switch to " + name); return; }
     try {
@@ -1563,7 +1170,6 @@
   }
 
   function activate() {
-    if (state.zone === "card") { openMusic(); return; }
     if (state.view === "grid") {
       var app = state.grid[state.gridIndex];
       if (!state.grid.length) { paintFocus(); return; }
@@ -1576,7 +1182,6 @@
       if (rail.key === "wifi") { launch({ id: NETWORK_SETTINGS, name: "Wi-Fi" }); return; }
       if (rail.key === "ambient") { launch({ id: "org.tizen.ambientapp", name: "Ambient" }); return; }
       if (rail.key === "livetv") { launch({ id: LIVETV_APP, name: "TV" }); return; }
-      if (rail.key === "music") { openMusic(); return; }
       if (rail.key.indexOf("hdmi") === 0) {
         switchSource("HDMI" + rail.key.slice(4));
         return;
@@ -1591,7 +1196,6 @@
       if (util.key === "refresh") { refreshApps(); return; }
       if (util.key === "edit") { showGrid(true); return; }
       if (util.key === "store") { launchStore(); return; }
-      if (util.key === "music") { openMusic(); return; }
       if (util.key === "wall") { openWallPicker(); return; }
       if (util.key === "controls") { openControls(); return; }
       return;
@@ -1665,19 +1269,11 @@
       return;
     }
 
-    if (state.zone === "card") {
-      if (key === 38) { state.zone = "utils"; state.utilIndex = 0; }
-      if (key === 40) state.zone = "dock";
-      paintFocus();
-      return;
-    }
-
     if (state.zone === "utils") {
       if (key === 37) state.utilIndex = Math.max(0, state.utilIndex - 1);
       if (key === 39) state.utilIndex = Math.min(utils.length - 1, state.utilIndex + 1);
       if (key === 40) {
-        if (np && np.title) state.zone = "card";
-        else state.zone = "dock";
+        state.zone = "dock";
       }
       if (key === 38) state.zone = "utils";
       paintFocus();
@@ -1695,8 +1291,7 @@
     if (key === 37) state.dockIndex = Math.max(0, state.dockIndex - 1);
     if (key === 39) state.dockIndex = Math.min(Math.max(0, state.dock.length - 1), state.dockIndex + 1);
     if (key === 38) {
-      if (np && np.title) state.zone = "card";
-      else { state.zone = "utils"; state.utilIndex = 0; }
+      state.zone = "utils"; state.utilIndex = 0;
     }
     if (key === 40) return;
     paintFocus();
@@ -1749,31 +1344,6 @@
       event.preventDefault(); return;
     }
 
-    // Remote transport keys work while the launcher is on screen.
-    if (key === 10252 || key === 415 || key === 19 || key === 178) {
-      if (np && np.playing) spotifyControl("pause"); else spotifyPlayOnTV();
-      event.preventDefault();
-      return;
-    }
-    if (key === 10233 || key === 417) { spotifyControl("next"); event.preventDefault(); return; }
-    if (key === 10232 || key === 412) { spotifyControl("previous"); event.preventDefault(); return; }
-
-    if (perf.keyMs === null) {
-      var t0 = performance.now();
-      requestAnimationFrame(function () {
-        perf.keyMs = Math.round(performance.now() - t0);
-        sendPerf();
-      });
-    }
-
-    if (state.musicOpen) {
-      event.preventDefault();
-      if (key === 10009) { closeMusic(); return; }
-      if (key === 37) { state.musicIndex = Math.max(0, state.musicIndex - 1); updateMusicFocus(); return; }
-      if (key === 39) { state.musicIndex = Math.min(2, state.musicIndex + 1); updateMusicFocus(); return; }
-      return;
-    }
-
     if (key === 13) {
       event.preventDefault();
       if (state.reordering) {
@@ -1807,7 +1377,6 @@
 
   function onKeyUp(event) {
     if (event.keyCode !== 13) return;
-    if (state.musicOpen) { musicActivate(); event.preventDefault(); return; }
     clearTimeout(state.holdTimer);
     if (state.suppressActivate) {
       state.suppressActivate = false;
@@ -1830,36 +1399,6 @@
     if (el.greeting) el.greeting.textContent = greetingFor(now.getHours());
   }
 
-  // Weather: a small segment under the date (Open-Meteo, no key, CORS-friendly).
-  var WX_CFG = (window.TV_CONFIG && window.TV_CONFIG.weather) || null;
-  function weatherIcon(code, isDay) {
-    if (code === 0) return isDay ? "\u2600" : "\u263E";
-    if (code <= 2) return "\u26C5";
-    if (code === 3) return "\u2601";
-    if (code === 45 || code === 48) return "\u2591";
-    if (code >= 51 && code <= 67) return "\u2602";
-    if (code >= 71 && code <= 77) return "\u2744";
-    if (code >= 80 && code <= 82) return "\u2614";
-    if (code >= 95) return "\u26A1";
-    return "\u2600";
-  }
-  function loadWeather() {
-    if (!WX_CFG || WX_CFG.latitude == null || WX_CFG.longitude == null) return;
-    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + WX_CFG.latitude +
-      "&longitude=" + WX_CFG.longitude +
-      "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min" +
-      "&temperature_unit=" + (WX_CFG.units === "fahrenheit" ? "fahrenheit" : "celsius") +
-      "&timezone=auto&forecast_days=1";
-    fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
-      var c = d && d.current, day = d && d.daily;
-      if (!c || !day) return;
-      setText(el.wxIcon, weatherIcon(c.weather_code, c.is_day === 1));
-      setText(el.wxTemp, Math.round(c.temperature_2m) + "\u00B0");
-      setText(el.wxHilo, "H:" + Math.round(day.temperature_2m_max[0]) + "\u00B0\u00A0\u00A0L:" + Math.round(day.temperature_2m_min[0]) + "\u00B0");
-      el.weather.hidden = false;
-    }).catch(function () {});
-  }
-
   // ---------------------------------------------------------------- boot
   function fit() {
     var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
@@ -1868,229 +1407,6 @@
     el.stage.style.top = ((window.innerHeight - 1080 * scale) / 2) + "px";
   }
 
-  var perf = {
-    ua: navigator.userAgent,
-    cores: navigator.hardwareConcurrency || null,
-    deviceMemory: navigator.deviceMemory || null,
-    firstPaint: Math.round(performance.now()),
-    appsMs: null,
-    keyMs: null,
-    frame: null,
-    jsHeap: null,
-    memory: null,
-    storage: null
-  };
-  var perfSent = false;
-
-  function sendPerf() {
-    if (perfSent) return;
-    var payload = {
-      ua: perf.ua,
-      cores: perf.cores,
-      deviceMemory: perf.deviceMemory,
-      firstPaint: perf.firstPaint,
-      appsMs: perf.appsMs,
-      keyMs: perf.keyMs,
-      frame: perf.frame,
-      focus: perf.focus || null,
-      cache: perf.cache || null,
-      fetched: !!perf.fetched,
-      jsHeap: null,
-      memory: null
-    };
-    try {
-      if (performance.memory) {
-        payload.jsHeap = {
-          usedMb: Math.round(performance.memory.usedJSHeapSize / 1048576),
-          totalMb: Math.round(performance.memory.totalJSHeapSize / 1048576)
-        };
-      }
-    } catch (e) { /* memory API hidden */ }
-    try {
-      if (perf.memory) {
-        payload.memory = { total: perf.memory.total, available: perf.memory.available };
-      }
-    } catch (e) { /* odd shape */ }
-    try {
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon("http://192.168.100.24:8792/perf", JSON.stringify(payload));
-        perfSent = true;
-      }
-    } catch (e) { /* diagnostics only */ }
-  }
-
-  function benchFocus() {
-    var frames = [];
-    var start = performance.now();
-    var last = start;
-    var moves = 0;
-    var timer = setInterval(function () {
-      if (!state.dock.length) return;
-      state.view = "home";
-      state.zone = "dock";
-      state.dockIndex = (state.dockIndex + 1) % state.dock.length;
-      if (perf.benchMode === "text") {
-        el.title.textContent = "App " + moves;
-      } else if (perf.benchMode === "ts") {
-        el.title.textContent = "Item " + moves;
-        el.sub.textContent = "Sub " + moves;
-      } else if (perf.benchMode === "eyebrow") {
-        el.eyebrow.textContent = "ITEM " + moves;
-      } else if (perf.benchMode === "text3") {
-        el.eyebrow.textContent = "CONTROLS";
-        el.title.textContent = "Item " + moves;
-        el.sub.textContent = "Subtitle " + moves;
-      } else if (perf.benchMode === "clear") {
-        clearFocus();
-      } else if (perf.benchMode === "chips") {
-        state.zone = "utils";
-        state.utilIndex = moves % utils.length;
-        setChips(el.rail, -1);
-        setChips(el.utils, state.utilIndex);
-      } else if (perf.benchMode === "utils") {
-        state.zone = "utils";
-        state.utilIndex = moves % utils.length;
-        paintFocus();
-      } else if (perf.benchMode === "menus") {
-        var zones = ["utils", "rail", "dock"];
-        state.zone = zones[moves % zones.length];
-        if (state.zone === "utils") state.utilIndex = moves % utils.length;
-        if (state.zone === "rail") state.railIndex = moves % railItems().length;
-        if (state.zone === "dock") state.dockIndex = moves % state.dock.length;
-        paintFocus();
-      } else if (perf.benchMode === "plate") {
-        movePlate(el.dockPlate, el.dock.children[state.dockIndex]);
-      } else if (perf.benchMode === "paint") {
-        paintFocus();
-      }
-      moves++;
-      if (moves >= 16) clearInterval(timer);
-    }, 120);
-
-    function step(now) {
-      frames.push(now - last);
-      last = now;
-      if (now - start < 2600) { requestAnimationFrame(step); return; }
-      var total = 0, max = 0;
-      frames.forEach(function (d) { total += d; if (d > max) max = d; });
-      perf.focus = {
-        moves: moves,
-        samples: frames.length,
-        avgMs: +(total / frames.length).toFixed(1),
-        maxMs: +max.toFixed(1),
-        fps: +(1000 / (total / frames.length)).toFixed(1),
-        over33: frames.filter(function (d) { return d > 33; }).length,
-        mode: perf.benchMode
-      };
-      perfSent = false;
-      sendPerf();
-    }
-    requestAnimationFrame(step);
-  }
-
-  function sampleFrames(ms) {
-    var frames = [];
-    var start = performance.now();
-    var last = start;
-    function step(now) {
-      frames.push(now - last);
-      last = now;
-      if (now - start < ms) { requestAnimationFrame(step); return; }
-      var total = 0, max = 0;
-      frames.forEach(function (d) { total += d; if (d > max) max = d; });
-      perf.frame = {
-        samples: frames.length,
-        avgMs: +(total / frames.length).toFixed(1),
-        maxMs: +max.toFixed(1),
-        fps: +(1000 / (total / frames.length)).toFixed(1),
-        over33ms: frames.filter(function (d) { return d > 33; }).length
-      };
-      sendPerf();
-    }
-    requestAnimationFrame(step);
-  }
-
-  function probeSystem() {
-    if (!(window.tizen && window.tizen.systeminfo)) return;
-    try {
-      window.tizen.systeminfo.getPropertyValue("MEMORY", function (m) {
-        perf.memory = m;
-      }, function () {});
-      window.tizen.systeminfo.getPropertyValue("STORAGE", function (s) {
-        perf.storage = s;
-      }, function () {});
-    } catch (e) { /* older firmware */ }
-  }
-
-  function reportCaps() {
-    var caps = {
-      b2bapis: typeof window.b2bapis,
-      systeminfo: !!(window.tizen && window.tizen.systeminfo),
-      inputdevice: !!(window.tizen && window.tizen.tvinputdevice),
-      userAgent: navigator.userAgent
-    };
-    caps.media = { api: (window.tizen && typeof window.tizen.mediacontroller) || "none" };
-    function send() {
-      try {
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon("http://192.168.100.24:8792/caps", JSON.stringify(caps));
-        }
-      } catch (e) { /* diagnostics only */ }
-    }
-    if (window.tizen && window.tizen.mediacontroller) {
-      try {
-        caps.media.keys = Object.keys(window.tizen.mediacontroller);
-        window.tizen.mediacontroller.getActiveController(function (controller) {
-          caps.media.active = true;
-          caps.media.controllerKeys = Object.keys(controller || {});
-          if (controller && controller.getPlaybackInfo) {
-            controller.getPlaybackInfo(function (info) {
-              caps.media.info = info;
-              send();
-            }, function (err) {
-              caps.media.infoError = err && err.message;
-              send();
-            });
-          } else {
-            send();
-          }
-        }, function (err) {
-          caps.media.activeError = err && err.message;
-          send();
-        });
-      } catch (e) {
-        caps.media.error = e.message;
-        send();
-      }
-    } else {
-      send();
-    }
-
-    if (window.tizen && window.tizen.systeminfo) {
-      try {
-        window.tizen.systeminfo.getPropertyValue("NETWORK", function (net) {
-          caps.network = net;
-          send();
-        }, function (err) {
-          caps.networkError = err && err.message;
-          send();
-        });
-      } catch (e) { send(); }
-    } else { send(); }
-  }
-
-  function report(raw) {
-    try {
-      var payload = JSON.stringify({
-        app: SELF,
-        count: raw.length,
-        apps: raw
-      });
-      if (navigator.sendBeacon) navigator.sendBeacon("http://192.168.100.24:8792/dump", payload);
-      var beacon = new Image();
-      beacon.src = "http://192.168.100.24:8792/ping?n=" + raw.length + "&t=" + Date.now();
-    } catch (e) { /* diagnostics only */ }
-  }
 
   /* What a person should see in All apps. Everything else stays installed and
    * reachable behind the "Show all" tile. */
@@ -2281,10 +1597,7 @@
   }
 
   function fetchApps() {
-    perf.fetched = true;
-    var appsStart = performance.now();
     window.tizen.application.getAppsInfo(function (list) {
-      perf.appsMs = Math.round(performance.now() - appsStart);
       var apps = prepareApps(list || []);
       writeAppsCache(apps);
       adopt(apps);
@@ -2311,7 +1624,6 @@
     // this set, so the UI must never wait for it.
     var cache = readAppsCache();
     if (cache) {
-      perf.cache = { ageSec: Math.round((Date.now() - cache.t) / 1000), apps: cache.apps.length };
       adopt(prepareApps(cache.apps));
       if (Date.now() - cache.t < CACHE_MAX_AGE) return;
       setTimeout(fetchApps, 2000);
@@ -2329,41 +1641,13 @@
     fit();
     tick();
     setInterval(tick, 15000);
-    setTimeout(loadWeather, 800);
-    setInterval(loadWeather, 900000);
-    if (window.tizen && window.tizen.tvinputdevice) {
-      ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop",
-       "MediaTrackPrevious", "MediaTrackNext", "MediaFastForward", "MediaRewind",
-       "ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "Info"
-      ].forEach(function (name) {
-        try { window.tizen.tvinputdevice.registerKey(name); } catch (e) {}
-      });
-    }
-    if (DIAGNOSTICS) reportCaps();
     renderRail();
-    if (DIAGNOSTICS) probeSystem();
-    var bench = /[?&]bench=([a-z]+)/.exec(location.search);
-    if (bench) {
-      perf.benchMode = bench[1];
-      setTimeout(benchFocus, 4000);
-    }
     loadApps();
     // Catalog and device status are local/async; let the first launcher frame
     // paint before doing any background work.
     setTimeout(loadWallpaperCatalog, 0);
     setTimeout(readNetwork, 250);
     setInterval(readNetwork, 10000);
-    try { SPOTIFY_URL = localStorage.getItem("spotifyUrl") || SPOTIFY_URL; } catch (e) {}
-    setTimeout(pollSpotify, 1500);
-    if (SPOTIFY_CLIENT_ID && SPOTIFY_REFRESH) { spotifyRefreshToken().catch(function () {}); }
-    setTimeout(function () {
-      if (!window.Spotify) {
-        var sdkScript = document.createElement("script");
-        sdkScript.src = "https://sdk.scdn.co/spotify-player.js";
-        sdkScript.async = true;
-        document.head.appendChild(sdkScript);
-      }
-    }, 1800);
     try {
       if (window.tizen && tizen.application && tizen.application.addAppInfoEventListener) {
         tizen.application.addAppInfoEventListener(function (info) {
@@ -2379,36 +1663,17 @@
       if (document.visibilityState !== "visible") return;
       var c = readAppsCache();
       if (c && Date.now() - c.t > CACHE_MAX_AGE) setTimeout(fetchApps, 1500);
-      pollSpotify();
       if (el.wallpaper && el.wallpaper.classList.contains("on")) {
         el.wallpaper.play().catch(function () {});
       }
     });
-    if (/[?&]music=1/.test(location.search)) {
-      setTimeout(function () { openMusic(); }, 1800);
-    }
-    var zone = /[?&]zone=([a-z]+)/.exec(location.search);
-    if (zone) {
-      setTimeout(function () {
-        state.zone = zone[1] === "card" ? "card"
-          : (zone[1] === "rail" ? "rail" : "utils");
-        state.utilIndex = 0;
-        state.railIndex = 0;
-        paintFocus();
-      }, 2600);
-    }
   });
 
   window.addEventListener("resize", fit);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("keydown", function (e) {
-    if (sdkPlayer && sdkPlayer.activateElement && (!document._lastAct || Date.now() - document._lastAct > 3000)) {
-      document._lastAct = Date.now();
-      try { sdkPlayer.activateElement(); } catch (err) {}
-    }
     if (e.keyCode === 403) { cycleWallpaper(1); e.preventDefault(); }
     else if (e.keyCode === 404) { cycleWallpaper(-1); e.preventDefault(); }
-    else if (e.keyCode === 405 || e.keyCode === 406 || e.keyCode === 56 || e.keyCode === 457) { probeEme(); e.preventDefault(); }
     else if (e.keyCode === 87) { cycleWallpaper(1); }
   });
   document.addEventListener("keyup", onKeyUp);
