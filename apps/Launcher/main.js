@@ -130,13 +130,9 @@
     greeting: document.getElementById("greeting")
   };
 
-  // ---- live wallpaper (test) ----
-  var WALLPAPERS = [
-    { id: "off", name: "Off" },
-    { id: "batman", name: "Batman", file: "wallpapers/batman.mp4", thumb: "wallpapers/thumbs/batman.jpg" },
-    { id: "batman-mono", name: "Batman Mono", file: "wallpapers/batman-mono.mp4", thumb: "wallpapers/thumbs/batman-mono.jpg" },
-    { id: "pixel-rain", name: "Pixel Rain", file: "wallpapers/pixel-rain.mp4", thumb: "wallpapers/thumbs/pixel-rain.jpg" }
-  ];
+  // Wallpapers come from wallpapers.json, which the build generates from the
+  // files actually present. The source tree ships no third-party art.
+  var WALLPAPERS = [{ id: "off", name: "Off" }];
   var wallpaperIndex = 0;
   var stillActive = 0;
   var stillLoadToken = 0;
