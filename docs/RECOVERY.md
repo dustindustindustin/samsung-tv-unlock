@@ -3,6 +3,9 @@
 This is the document to keep open during any Home-routing change. It describes
 what is recoverable, what is not, and the order that keeps the TV usable.
 
+Print [`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before the change; it is the
+one-page version for use at the TV.
+
 ## The two tiers
 
 | Tier | Change | Undo |

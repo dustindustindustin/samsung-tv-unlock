@@ -105,7 +105,8 @@ CSP over restoring broad network access.
 Do **not** combine this with the first standalone test. It is a separate,
 Tier-2 change with its own backup and recovery gate. Read
 [`HOME-REPLACEMENT.md`](HOME-REPLACEMENT.md) and
-[`RECOVERY.md`](RECOVERY.md) first.
+[`RECOVERY.md`](RECOVERY.md) first, and print
+[`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before touching the TV.
 
 ### Read-only probe
 

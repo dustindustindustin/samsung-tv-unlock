@@ -29,7 +29,8 @@ an explicit owner gate.
 - [x] H2 host side: `home/backup.py`, `python -m home backup` /
       `check-backup` (verified offline bundle, two-copy workflow).
 - [x] Certificate and recovery docs: `docs/CERTIFICATE.md`,
-      `docs/RECOVERY.md`, `docs/HOME-REPLACEMENT.md`.
+      `docs/RECOVERY.md`, `docs/HOME-REPLACEMENT.md`,
+      `docs/EMERGENCY-CARD.md`.
 - [x] Tizen bootstrap script: `tools/setup-tizen.ps1` (run elevated).
 - [ ] H2 verified backup + no-op restore drill — needs the TV and the owner.
 - [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.

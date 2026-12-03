@@ -168,6 +168,7 @@ for a specific TV is documented in:
 - [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) — Tizen Studio and Samsung
   certificate setup
 - [`docs/RECOVERY.md`](docs/RECOVERY.md) — backup, revert order, failure matrix
+- [`docs/EMERGENCY-CARD.md`](docs/EMERGENCY-CARD.md) — one-page card for the TV
 
 This path is host-side/offline so far. It does not write to the TV until a
 verified backup and a no-op restore drill have passed.
