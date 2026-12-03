@@ -163,8 +163,8 @@ The default release does **not** change the Home button. A separate, gated path
 for a specific TV is documented in:
 
 - [`HOME-REPLACEMENT-PLAN.md`](HOME-REPLACEMENT-PLAN.md) — scope, risks, phases
-- [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md) — read-only probe and
-  offline transformer
+- [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md) — read-only probe,
+  preflight, offline backup bundle, and transformer
 - [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) — Tizen Studio and Samsung
   certificate setup
 - [`docs/RECOVERY.md`](docs/RECOVERY.md) — backup, revert order, failure matrix
