@@ -216,17 +216,17 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 ---
 
-### Phase 3 — Build, package, and supply chain (P1)
+### Phase 3 — Build, package, and supply chain (P1) — **mostly done**
 
 **Goal:** A reproducible package that contains only reviewed code and licensed assets.
 
-- [ ] Add a Windows-friendly build entry point (or document the exact Tizen Studio CLI steps) that pins prerequisites and does not depend on a developer's home directory. On Windows, detect `sdb.exe`/`tizen.bat`, use an explicit bash (Git Bash/WSL) for the `.sh` scripts, and avoid `chmod` assumptions.
-- [ ] Generate `config.js` deterministically, or remove the dependency (NEW-09). Never include tokens or machine-specific IPs.
-- [ ] Add a package allowlist test: build the WGT, list its contents, and fail if it contains `tools/`, `backup`, `cert`, `token`, `config.js` with secrets, family photos, `.git`, or system scripts.
-- [ ] Inspect the unsigned payload and record `SHA-256`; document the commit and inputs. Compare hashes across two clean builds where feasible.
-- [ ] Review `apps/Launcher/wallpapers.json` against the actual packaged files; either ship owned/generic assets or make missing entries degrade gracefully.
+- [x] Added a Windows-friendly build entry point (`tools/build-windows.ps1`). It finds `tizen.bat`/`sdb.exe`, stages `apps/Launcher`, removes local config/backups/certificates, signs the WGT, checks the package, and only installs with an explicit `-Install -TvIp`. The Unix path (`tools/deploy-launcher.sh`) now uses `python3` or `python` and runs the same package check.
+- [x] Removed the `config.js` dependency entirely (NEW-09); no token or machine-specific IP is packaged.
+- [x] Added `tools/check-package.py` and `tests/test_package.py`. The check fails on `tools/`, `agent/`, `experimental/`, `.git`, `config.js`, certificate/token patterns, private family media, network privileges, and outbound URLs. Both build scripts run it automatically and print the SHA-256.
+- [ ] Compare hashes across two clean builds and record the commit/inputs. The build currently records a hash but determinism is not yet proven.
+- [x] `wallpapers.json` entries are filtered to local paths and probed by thumbnail; missing assets are dropped instead of shown broken. **Still open:** replace third-party movie/car art with owned or licensed assets before a public release.
 - [ ] Add license/third-party notices; verify the right to redistribute every bundled icon, font, and wallpaper.
-- [ ] Add `.gitattributes` for line endings and a `.gitignore` review for build output.
+- [x] Added `.gitattributes` (LF for scripts/source) and reviewed `.gitignore` for build output, secrets, backups, and private media.
 
 **Acceptance:** two clean builds produce the expected payload; package inspection passes; every asset has a license note; hash recorded.
 

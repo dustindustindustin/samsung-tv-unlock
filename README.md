@@ -56,6 +56,18 @@ The original full-scope tooling is quarantined under
    PROFILE=my-cert tools/deploy-launcher.sh
    ```
 
+   **On Windows (PowerShell), build without a shell and install only when you
+   ask for it:**
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert
+   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert -Install -TvIp 192.168.1.20
+   ```
+
+   The first command only produces `build/CleanHome.wgt` and checks its contents.
+   It does not contact the TV. `-Install` connects over `sdb`, installs the WGT,
+   and launches it; omit it until you have read `HARDENING-PLAN.md`.
+
 4. Open **Clean Home** from the TV's Apps list.
 
 `tools/setup.sh` only installs a normal developer app. It does not change the
@@ -107,6 +119,16 @@ not copied into Git. Use only photos you have the right to display.
 python -m unittest discover -s tests -t . -v
 python tools/secret-scan.py
 ```
+
+After a build, inspect the package before installing it:
+
+```bash
+python tools/check-package.py build/CleanHome.wgt
+```
+
+The check fails on local config, credentials, build tooling, private family
+media, network privileges, or any outbound URL. Both build scripts run it
+automatically.
 
 Release gates and the finding-to-file mapping are in
 [`HARDENING-PLAN.md`](HARDENING-PLAN.md).
