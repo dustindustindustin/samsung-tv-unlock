@@ -16,13 +16,15 @@ FAMILY_DIR="${CLEANHOME_FAMILY_DIR:-$HOME/Pictures/Clean Home/Family}"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cleanhome-launcher.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
+PYTHON="${PYTHON:-python3}"
+if ! command -v "$PYTHON" >/dev/null 2>&1; then PYTHON=python; fi
 cp -R "$ROOT/apps/Launcher" "$STAGE/Launcher"
 # Never ship local config, backups, or credentials, even if they are untracked.
 rm -f "$STAGE/Launcher/config.js" "$STAGE/Launcher/config.example.js" \
       "$STAGE/Launcher/.DS_Store" "$STAGE/Launcher"/*.bak \
       "$STAGE/Launcher"/*.pem "$STAGE/Launcher"/*.p12
 find "$STAGE/Launcher" -name '.DS_Store' -delete 2>/dev/null || true
-python3 "$ROOT/tools/prepare-family-wallpapers.py" --source "$FAMILY_DIR" --launcher "$STAGE/Launcher"
+"$PYTHON" "$ROOT/tools/prepare-family-wallpapers.py" --source "$FAMILY_DIR" --launcher "$STAGE/Launcher"
 
 export PATH="$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin:$PATH"
 
@@ -34,6 +36,10 @@ SRC="$(find "$OUT" -name '*.wgt' | head -1)"
 
 cp "$SRC" "$SAFE"
 echo "package: $SAFE ($(du -h "$SAFE" | cut -f1))"
+
+CHECK_ARGS=("$ROOT/tools/check-package.py" "$SAFE")
+if [ -d "$STAGE/Launcher/wallpapers/family" ]; then CHECK_ARGS+=(--allow-family); fi
+"$PYTHON" "${CHECK_ARGS[@]}"
 
 tizen install -n "$SAFE"
 tizen run -p "$APP_ID"
