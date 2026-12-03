@@ -115,100 +115,100 @@ These matter because they change what is a release blocker:
 
 ---
 
-### Phase 1 — Make host-side tools safe to run (P0)
+### Phase 1 — Make host-side tools safe to run (P0) — **done in `hardening/standalone-offline`**
 
 **Goal:** Running `install.py`, the preview server, and any optional helper on this computer cannot execute injected commands or leak credentials.
 
-#### 1A. Installer: no shell, validate inputs
+#### 1A. Installer: no shell, validate inputs — done
 Files: `install.py`, `installer/installer.js`.
 
-- [ ] Replace `run_job(["bash", "-lc", script])` at `install.py:275` with structured calls. Either run `run_job([SDB, "connect", f"{ip}:26101"])` first and then `run_job(["bash", os.path.join(ROOT, "tools", "deploy-launcher.sh")], env={"PROFILE": profile, "CLEANHOME_FAMILY_DIR": family_dir})`, or teach `deploy-launcher.sh` to read `TV_IP` and connect itself. Remove the interpolated `script` entirely.
-- [ ] Cap `Content-Length` on POST bodies (e.g. 4 MB) and reject oversized requests; cap the per-job log buffer so a noisy process cannot exhaust memory.
-- [ ] Replace the `re.sub` name write at `install.py:70` with a function replacement or an XML parser; a name containing `\1` must not be interpreted as a regex group reference.
-- [ ] Validate `ip` with `ipaddress.ip_address`; accept only private/link-local IPv4, reject anything else with HTTP 400. Apply the same validation to `/api/connect`.
-- [ ] Validate `profile` against the list returned by `certificates()`; reject unknown values. Do not accept a profile name from the request unless it matches an enumerated entry.
-- [ ] Validate `family_dir` is an existing directory; pass it only through the environment, never through a shell string.
-- [ ] Add `timeout=` to every `subprocess.run`/`Popen`; check return codes; never return `ok: true` unless the process exited 0.
-- [ ] Keep the loopback bind; add `Origin`/`Host` checks to state-changing POSTs; accept the token from `X-Token` only for POSTs (query token only for the initial GET); use `hmac.compare_digest`; do not log the token.
-- [ ] Harden `set_app_icon`: require `data:image/png` or `data:image/jpeg`, cap decoded size (e.g. 2 MB), verify magic bytes, write to a temp file and replace atomically.
-- [ ] Harden `set_app_name`: escape `& < > " '`, enforce length, write atomically.
-- [ ] Make `write_settings` atomic and `0o600`; do not store secrets in it.
-- [ ] Remove or gate `/api/backup` for the standalone edition (see 1C).
-- [ ] Add tests with mocked `subprocess` that send `ip = "1.2.3.4; touch /tmp/pwned"`, `profile = "x; id"`, and unusual Unicode; assert HTTP 400 and no process launch.
-- [ ] Remove the "Home button" step from `installer/installer.js:179-192` and its `backup` wiring.
+- [x] Removed the interpolated `bash -lc` string. `/api/install` now runs `[SDB, "connect", "<ip>:26101"]` followed by `["bash", tools/deploy-launcher.sh]` with `PROFILE` and `CLEANHOME_FAMILY_DIR` passed only through the environment.
+- [x] Capped POST bodies at 4 MB, icon payloads at 2 MB, job logs at 2,000 lines, and jobs at 900 seconds.
+- [x] Replaced the regex name write with a function replacement and full XML escaping.
+- [x] Validated IPv4 as private/link-local/CGNAT only; the same check is used by `/api/connect`.
+- [x] Validated `profile` against `certificates()` with a strict fallback pattern.
+- [x] Validated `family_dir` as an existing directory.
+- [x] Added timeouts and return-code checks; `ok` is false on any failure.
+- [x] Kept the loopback bind; added `Host`/`Origin` checks; removed the query-token path; used `hmac.compare_digest`.
+- [x] Hardened `set_app_icon`: PNG/JPEG data URL only, 2 MB cap, magic-byte check, atomic replace.
+- [x] Hardened `set_app_name`: escapes `& < > " '`, caps length, writes atomically.
+- [x] Made `write_settings` atomic and `0o600`.
+- [x] Removed `/api/backup` from the standalone installer (returns 410).
+- [x] Added `tests/test_install.py` covering injection strings, invalid IPs/profiles, XML escaping, and icon validation.
+- [x] Removed the Home-button step and backup wiring from `installer/installer.js`.
 
 **Acceptance:** `grep -R "bash.*-lc" install.py` returns nothing; injection tests pass; no success on failure; installer still builds/installs with valid inputs.
 
-#### 1B. Quarantine privileged and system-modification tooling
-- [ ] Move `tools/revert.py`, `tools/revert.sh`, `tools/tv_home_db.py`, `docs/HOME-BUTTON.md`, and any Home/DB references into `tools/experimental/` with a prominent warning, or remove them from the branch.
-- [ ] Ensure `deploy-launcher.sh` and the build only package `apps/Launcher`; it must not copy `tools/`, backups, certificates, or `config.js` with secrets.
-- [ ] Make the README and installer state that Home/DB/boot changes are out of scope for this release. Remove or rewrite the README claims "every step is reversible", "One-command backup and restore", "Home button → Clean Home", and "diagnostics" (`README.md:4,9-15,64-78`) so they match the shipped scope.
-- [ ] Test whether "instant switching / stays resident" (`README.md:11`) actually depends on `background-support="enable"`; if it does not, disable it. If it does, document the trade-off and keep it only with owner approval.
+#### 1B. Quarantine privileged and system-modification tooling — done
+- [x] Moved `tools/revert.py`, `tools/revert.sh`, `tools/tv_home_db.py`, `docs/HOME-BUTTON.md`, and the full-scope docs into `experimental/` with warnings.
+- [x] `deploy-launcher.sh` copies only `apps/Launcher` and removes `config.js`, backups, `.DS_Store`, and certificate files from staging.
+- [x] Rewrote the README for the standalone edition and removed the Home/DB/backup claims.
+- [x] Disabled `background-support`; the resume trade-off is recorded in Phase 2C.
 
 **Acceptance:** no supported path references `revert`, `tv_home_db`, `.app-context.db`, `vconftool`, or `appsvc.db`.
 
-#### 1C. Backup/export hygiene
-Files: `tools/backup-tv.sh`, `.gitignore`, docs.
+#### 1C. Backup/export hygiene — done by quarantine
+Files: `experimental/tools/backup-tv.sh`, `.gitignore`, docs.
 
-- [ ] Default to non-secret configuration only. Exclude certificates, `~/.samsung_tv_remote`, and Spotify tokens unless `--include-secrets` is passed explicitly.
-- [ ] Stop tarring the whole working tree by default; exclude `.cleanhome`, `config.js`, `wallpapers/family`, backups, and build output.
-- [ ] Redact device identifiers/network data from `api-v2.json`, or mark the file sensitive.
-- [ ] Add `Backups/`, `*.wgt`, `.cleanhome/`, `apps/Launcher/wallpapers/family/`, and token/cert patterns to `.gitignore`.
-- [ ] Add a secret-scan step to the build/test workflow.
-- [ ] Update `RESTORE.md` so it does not promise system recovery that was never captured.
+- [x] Removed the supported backup script from the release path; the quarantined copy is explicitly marked unsafe.
+- [x] Added `Backups/`, `*.wgt`, `.cleanhome/`, `apps/Launcher/wallpapers/family/`, `apps/Launcher/wallpapers/thumbs/`, and token/cert patterns to `.gitignore`.
+- [x] Added `tools/secret-scan.py` and ran it clean.
+- [x] The quarantined restore note is no longer presented as a supported recovery promise.
 
-**Acceptance:** a default backup contains no tokens, keys, certificates, or private media; a test asserts the forbidden names are absent.
+**Acceptance:** the supported tree contains no backup script that collects tokens, keys, certificates, or private media.
 
-#### 1D. Spotify, agent, and bridge quarantine
-- [ ] Move `tools/spotify_service.py`, `tools/install-spotify-service.sh`, `agent/`, and `tools/bridge_stub.py` into `experimental/` (or delete) for the standalone edition.
-- [ ] Remove Spotify/agent references from the installer, README, `docs/SETUP.md`, and `docs/spotify.md` for the shipped path.
-- [ ] If any are kept: bind `127.0.0.1` by default, require an auth token, restrict CORS to the TV origin, drop `user-read-email`/`user-read-private`, and store tokens in the OS keychain or an encrypted file.
-- [ ] Ensure the launcher works with every PC powered off.
+#### 1D. Spotify, agent, and bridge quarantine — done
+- [x] Moved `tools/spotify_service.py`, `tools/install-spotify-service.sh`, `agent/`, `tools/bridge_stub.py`, `tools/deploy.py`, and `tools/dump-server.py` into `experimental/`.
+- [x] Removed Spotify/agent references from the supported README, installer, and launcher.
+- [x] The launcher works with every PC powered off; the Spotify integration is gone, not just disabled.
 
 **Acceptance:** no Spotify/agent/bridge code, endpoint, token, or background dependency in the standalone package.
 
-**Phase 1 gate:** all P0 host-side findings closed; tests pass; owner can run `install.py` (if Option B) or the Tizen CLI (Option A) without a shell-injection path.
+**Phase 1 gate:** all P0 host-side findings closed; tests pass; the supported path is the Tizen CLI (Option A) or the hardened installer (Option B).
 
 ---
 
-### Phase 2 — Offline launcher hardening (P0/P1)
+### Phase 2 — Offline launcher hardening (P0/P1) — **done in `hardening/standalone-offline`**
 
 **Goal:** The launcher makes no outbound requests, requests only necessary privileges, and treats TV metadata as untrusted.
 
 #### 2A. Remove telemetry and development instrumentation
 File: `apps/Launcher/main.js`.
 
-- [ ] Remove `sendPerf()` and its call at `:1761-1767`; remove the `/perf` beacon at `:1915-1917`.
-- [ ] Remove `reportCaps()` (`:2025-2080`), `report()` (`:2082-2093`), `probeSystem()` (`:2013-2023`), `sampleFrames()` (`:1991-2011`), `benchFocus()` (`:1922-1989`), and the `DIAGNOSTICS` flag.
-- [ ] Remove the `192.168.100.24` literals and the `bench=` URL-parameter path.
-- [ ] Remove or convert dev-only controls (`probeEme`, `testTone`, `diag` control) to a local, opt-in, no-network diagnostic if still wanted.
-- [ ] Confirm no `sendBeacon`, `XMLHttpRequest`, `WebSocket`, `fetch` to a non-local URL, or `new Image().src` remains.
+- [x] Removed `sendPerf()`, its unconditional first-keypress call, the `/perf` beacon, and the `192.168.100.24` literals.
+- [x] Removed `reportCaps()`, `report()`, `probeSystem()`, `sampleFrames()`, `benchFocus()`, the `DIAGNOSTICS` flag, and the `bench=` URL-parameter path.
+- [x] Removed the dev-only `probeEme`, `testTone`, `sdkDiag`, `probeToast`, and the `diag` control.
+- [x] Confirmed no `sendBeacon`, `XMLHttpRequest`, `WebSocket`, remote `fetch`, or remote `new Image().src` remains. The only `fetch` is `wallpapers.json` (same origin).
 
 #### 2B. Remove weather, Spotify, and remote SDK
-- [ ] Remove `WX_CFG`/`loadWeather()` (`:1833-1861`) and the weather config from `config.example.js`; the offline edition has no cloud weather.
-- [ ] Remove `SPOTIFY_URL`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REFRESH`, `spotifyRefreshToken()`, `spotifyApi()`, `initSpotifySdk()`, `pollSpotify`, the music panel wiring, and the `https://sdk.scdn.co/spotify-player.js` loader (`:191-194,1343-1550,2356-2366`).
-- [ ] Remove the `forceIframeAutoplay` monkey-patch (`:14-47`), which only existed for the Spotify SDK and mutates every iframe.
-- [ ] Remove the Spotify refresh-token guidance from docs; never place a token in `config.js`.
-- [ ] Keep the local app-launch and remote-navigation behavior intact.
+- [x] Removed `WX_CFG`, `weatherIcon()`, `loadWeather()`, the weather markup, and the weather config.
+- [x] Removed `SPOTIFY_URL`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REFRESH`, `spotifyRefreshToken()`, `spotifyApi()`, `initSpotifySdk()`, `pollSpotify`, the now-playing card, the music panel, and the `https://sdk.scdn.co/spotify-player.js` loader.
+- [x] Removed the `forceIframeAutoplay` monkey-patch.
+- [x] Removed `config.example.js` and the `config.js` script tag; the launcher no longer reads `TV_CONFIG`.
+- [x] Kept local app-launch, dock, grid, rail, controls, and remote-navigation behavior.
+- [x] Removed the personal `family-david-liz-2` first-run default.
 
 #### 2C. Manifest and CSP
 File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
-- [ ] Remove `<tizen:privilege name="…/internet"/>` unless a documented local feature needs it.
-- [ ] Replace `<access origin="*" subdomains="true"/>` with the narrowest local origin(s), or remove it.
-- [ ] Set `background-support="disable"`; review `hwkey-event` and `screen-orientation`.
-- [ ] Add a restrictive CSP `<meta http-equiv="Content-Security-Policy" …>` that allows local scripts/styles/images/fonts and blocks remote connections. Test on Tizen 6.0; if inline styles/scripts block it, refactor rather than weakening the policy.
-- [ ] Keep `application.launch`, `application.info`, and `tv.inputdevice` only if each is used.
+- [x] Removed `<tizen:privilege name="…/internet"/>`.
+- [x] Removed `<access origin="*" subdomains="true"/>`.
+- [x] Set `background-support="disable"`. **Trade-off to verify on the TV:** if the app now reloads on resume, the owner must decide whether keeping it resident is worth re-enabling background support.
+- [x] Added CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; media-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`.
+- [x] Kept `application.launch`, `application.info`, and `tv.inputdevice`; each is used by the launcher.
 
 #### 2D. Untrusted metadata and DOM safety
-- [ ] At `main.js:892-913`, accept `app.iconPath` only if it is a relative path or `file://` URL inside the app; otherwise use a bundled icon or initial. Do not fetch remote icons.
-- [ ] Keep using `textContent` for app names/labels (already true); do not introduce `innerHTML` with TV data.
-- [ ] Validate `wallpapers.json` entries to local paths only.
-- [ ] Add a small platform adapter around `tizen.*` calls so the launcher can run in preview/mock mode and be tested without a TV.
+- [x] Added `safeIconPath()`; `app.iconPath` is accepted only when it is a local relative path or `file://` URL. Remote/data/javascript URLs fall back to a bundled icon or initial.
+- [x] App names/labels still use `textContent`; no TV data goes through `innerHTML`.
+- [x] Added `safeLocalAsset()` so `wallpapers.json` entries with any scheme are ignored.
+- [x] Wallpaper entries are probed by thumbnail; missing assets are dropped instead of showing broken tiles.
+- [ ] Optional platform adapter around `tizen.*` for deeper mock-mode tests (deferred; preview already uses the `hasTizen()` fallback).
 
 #### 2E. Preview and mock mode
-- [ ] Make `tools/preview_server.py` the only supported browser path; it already binds loopback.
-- [ ] Ensure the preview works with no `config.js`, no Tizen APIs, and no network.
+- [x] `tools/preview_server.py` remains the only supported browser path and binds loopback.
+- [x] The preview works with no `config.js`, no Tizen APIs, and no network.
+
+**Evidence:** `python -m unittest discover -s tests -t . -v` (17 tests) passes, including `tests/test_launcher_offline.py`, which scans the shipped files for beacons, remote URLs, remote scripts, and network privileges. `node --check apps/Launcher/main.js` passes.
 
 **Acceptance:** static scan of `apps/Launcher` finds no remote URL, beacon, WebSocket, dynamic script, or remote image path; the launcher starts, navigates, changes settings/wallpaper, and launches apps with the network disconnected; manifest diff shows only necessary privileges.
 
@@ -260,25 +260,25 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 ## 6. Do-not-run list (until the named phase passes)
 
-| Do not run | Why | Safe after |
+| Do not run | Why | Status |
 |---|---|---|
-| `python install.py` with the current `/api/install` | Shell injection via `ip`/`profile` | Phase 1A |
-| `tools/backup-tv.sh` | Copies certificates and tokens by default | Phase 1C |
-| `tools/spotify_service.py`, `tools/install-spotify-service.sh` | `0.0.0.0`, no auth, wildcard CORS, auto-start | Phase 1D |
-| `tools/revert.py`, `tools/revert.sh`, `tools/tv_home_db.py` | Live DB/vconf writes, ignored failures | Quarantined/removed |
-| `docs/HOME-BUTTON.md` steps | Unsupported system-database replacement | Out of scope |
-| The launcher on the TV | First keypress posts `/perf` to `192.168.100.24` | Phase 2A |
+| `python install.py` | Developer-only tool; not part of the trusted release | Hardened in Phase 1A; still not release-supported |
+| `experimental/tools/backup-tv.sh` | Copies certificates and tokens by default | Quarantined |
+| `experimental/tools/spotify_service.py`, `experimental/tools/install-spotify-service.sh` | `0.0.0.0`, no auth, wildcard CORS, auto-start | Quarantined |
+| `experimental/tools/revert.py`, `revert.sh`, `tv_home_db.py` | Live DB/vconf writes, ignored failures | Quarantined |
+| `experimental/docs/HOME-BUTTON.md` steps | Unsupported system-database replacement | Out of scope |
+| The launcher on the TV | Not yet device-tested; `background-support` trade-off unverified | Phase 4 gate + owner approval |
 | Any TV install/deploy | Changes the TV | Phase 4 gate + owner approval |
 
 ---
 
-## 7. Test harness to add
+## 7. Test harness
 
-- **Installer unit tests** (`unittest`, no network): valid/invalid IPs, profile enumeration, injection strings, oversized/invalid icon, atomic settings writes, token/Origin checks, mocked subprocess assertions.
-- **Launcher static test** (Python or Node): scan `apps/Launcher` and the built WGT for forbidden patterns (`sendBeacon`, `http://`, `https://`, `WebSocket`, `XMLHttpRequest`, `sdk.scdn.co`, `192.168.`, remote `<script>`), with an allowlist for local asset references.
-- **Launcher behavior test**: a tiny Tizen mock (`getAppsInfo`, `launch`, `tvinputdevice`, `systeminfo`) and a headless/browser preview that exercises navigation, focus, settings persistence, missing-app handling, and wallpaper fallback.
-- **Package test**: unzip the WGT and assert the contents allowlist; fail on secrets, private media, tools, or system scripts.
-- **Secret scan**: run on every commit and on `git log -p`.
+- **Installer unit tests** (`tests/test_install.py`, no network): valid/invalid IPs, profile enumeration, injection strings, oversized/invalid icon, atomic settings writes, XML escaping. **Implemented.**
+- **Launcher static test** (`tests/test_launcher_offline.py`): scans `apps/Launcher` for beacons, remote URLs, remote scripts, `sdk.scdn.co`, `192.168.`, and network privileges. **Implemented.**
+- **Launcher behavior test**: a tiny Tizen mock (`getAppsInfo`, `launch`, `tvinputdevice`, `systeminfo`) and a headless/browser preview that exercises navigation, focus, settings persistence, missing-app handling, and wallpaper fallback. **Deferred to Phase 4.**
+- **Package test**: unzip the WGT and assert the contents allowlist; fail on secrets, private media, tools, or system scripts. **Phase 3.**
+- **Secret scan**: `tools/secret-scan.py`, run on every commit and on `git log -p`. **Implemented.**
 
 ---
 
