@@ -99,3 +99,45 @@ Stop and report before changing anything else if:
 
 For a start failure, capture the Tizen console log first. Prefer narrowing the
 CSP over restoring broad network access.
+
+## 8. Home replacement (advanced, separate gate)
+
+Do **not** combine this with the first standalone test. It is a separate,
+Tier-2 change with its own backup and recovery gate. Read
+[`HOME-REPLACEMENT.md`](HOME-REPLACEMENT.md) and
+[`RECOVERY.md`](RECOVERY.md) first.
+
+### Read-only probe
+
+- [ ] TV model and firmware match `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0`.
+- [ ] `python -m home probe --ip <TV-IP> --out snapshots\<stamp>` completes.
+- [ ] `python -m home verify --snapshot snapshots\<stamp>` prints `clean`.
+- [ ] `baseline.json` has exactly one `XF86Home` rule.
+- [ ] `home_appid`, `booting_appid_backup`, and `first_screen/type` are
+      non-empty.
+- [ ] Record whether `startup_appid` exists (the cold-boot limit).
+- [ ] The snapshot is copied to a second offline location.
+
+### Backup gate
+
+- [ ] The stock DB and any sidecars are in the snapshot with matching hashes.
+- [ ] The **unchanged** stock DB has been pushed back and the TV power-cycled.
+- [ ] The TV boots and Samsung Home still opens after that no-op restore.
+- [ ] If any of the above fails, stop. Do not apply the candidate.
+
+### Apply and revert
+
+- [ ] `python -m home transform ... --dry-run` shows only the `XF86Home` row and
+      the new `managed_app` row.
+- [ ] Apply, read the DB back, and compare the rows.
+- [ ] Power-cycle at the wall.
+- [ ] Home from Smart Hub, from a streaming app, and from a TV input all reach
+      Clean Home.
+- [ ] Revert the Home rule, power-cycle, and confirm Samsung Home returns.
+- [ ] Only then uninstall, if desired.
+
+### Stop conditions
+
+Stop immediately if the Home rule is missing or duplicated, the schema differs,
+a required vconf value is empty, the DB fails `integrity_check`, the TV
+boot-loops, or `sdb` becomes unreachable. Do not factory-reset as a first move.
