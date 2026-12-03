@@ -19,6 +19,20 @@ This document plans the move from **Option A (standalone app)** to a gated
 **Home takeover**. It does not authorise touching the TV. Every write phase has
 an explicit owner gate.
 
+## Implementation status (host-side)
+
+- [x] H0 read-only probe: `home/probe.py`, `home/sdb.py`, `python -m home probe`.
+- [x] H1 offline transformer: `home/transform.py`, `home/guards.py`,
+      `home/baseline.py`, synthetic fixture tests.
+- [x] Certificate and recovery docs: `docs/CERTIFICATE.md`,
+      `docs/RECOVERY.md`, `docs/HOME-REPLACEMENT.md`.
+- [x] Tizen bootstrap script: `tools/setup-tizen.ps1` (run elevated).
+- [ ] H2 verified backup + no-op restore drill — needs the TV and the owner.
+- [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.
+
+Current test count: 55 (27 existing + 28 host-side Home tests). No TV has been
+contacted and no snapshot has been captured.
+
 ---
 
 ## 1. What "full home replacement" can actually mean on this TV

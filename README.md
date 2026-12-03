@@ -157,6 +157,21 @@ automatically.
 Release gates and the finding-to-file mapping are in
 [`HARDENING-PLAN.md`](HARDENING-PLAN.md).
 
+## Home replacement (advanced, opt-in)
+
+The default release does **not** change the Home button. A separate, gated path
+for a specific TV is documented in:
+
+- [`HOME-REPLACEMENT-PLAN.md`](HOME-REPLACEMENT-PLAN.md) — scope, risks, phases
+- [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md) — read-only probe and
+  offline transformer
+- [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) — Tizen Studio and Samsung
+  certificate setup
+- [`docs/RECOVERY.md`](docs/RECOVERY.md) — backup, revert order, failure matrix
+
+This path is host-side/offline so far. It does not write to the TV until a
+verified backup and a no-op restore drill have passed.
+
 ## Unsupported / experimental
 
 The old guided installer is kept as an optional developer tool, but it is not

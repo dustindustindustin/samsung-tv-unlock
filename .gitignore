@@ -20,8 +20,12 @@ PLAN-ambient-dashboard.md
 # local state, backups, and credentials
 .cleanhome/
 Backups/
+snapshots/
 *.wgt
 *.bak
+*.db-journal
+*.db-wal
+*.db-shm
 *.pem
 *.p12
 *.key
