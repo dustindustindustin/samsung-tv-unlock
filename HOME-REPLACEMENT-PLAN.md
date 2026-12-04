@@ -13,7 +13,7 @@
 | Platform generation | 2021, **Tizen 6.0** |
 | Firmware | `T-NKM2AKUC-2310.0` |
 | Home-button proof | `UA65AU8000UXKE`, Tizen 6.0, `T-NKLAUABC-2310.0` |
-| Status | **Different firmware family. Not yet probed. No claim transfers.** |
+| Status | **Probed read-only on 2026-12-03. No writes. Home route is `key_filter`.** |
 
 This document plans the move from **Option A (standalone app)** to a gated
 **Home takeover**. It does not authorise touching the TV. Every write phase has
@@ -32,11 +32,31 @@ an explicit owner gate.
       `docs/RECOVERY.md`, `docs/HOME-REPLACEMENT.md`,
       `docs/EMERGENCY-CARD.md`.
 - [x] Tizen bootstrap script: `tools/setup-tizen.ps1` (run elevated).
-- [ ] H2 verified backup + no-op restore drill — needs the TV and the owner.
+- [x] H0 capture on the real `QN85Q70AAFXZA` (`snapshots/q70a-first`).
+- [x] First recovery bundle, copy A, verified `clean`.
+- [ ] H2 second offline copy + no-op restore drill — needs a second device and
+      the owner.
 - [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.
 
-Current test count: 100 (27 existing + 73 host-side Home tests). No TV has been
-contacted and no snapshot has been captured.
+Current test count: 105 (27 existing + 78 host-side Home tests). The TV has been
+probed read-only; no system state has been written.
+
+### First real capture — `2026-12-03`
+
+- Model and firmware match the allowlist.
+- `developerMode` is on and `developerIP` is this PC (`192.168.4.38`).
+- `/opt/dbspace/.app-context.db` pulls directly (57,344 bytes, SHA-256
+  `5a5fdb1c…2ec44`), with an inactive `-journal` sidecar.
+- The DB has **two** `XF86Home` rows: the normal
+  `com.samsung.tv.csfs` → `package:com.samsung.tv.csfs` rule
+  (`entry_point:smarthub_key`, no selector), plus a conditional
+  `org.tizen.remote-management` long-press rule. Only the first is the route.
+- The sdb shell is allowlisted: `vd_applist` works (43 apps), but `id`, `duid`,
+  and `vconftool` are refused with `closed`. So vconf could not be read; the
+  snapshot records `vconf_status: unavailable`. **This also means the UID-901
+  `appinstall` write trick from the AU8000 is not available as-is.**
+- The certificate DUID is not in `api/v2` (that only exposes a UUID); it must be
+  read from the TV's Support → Contact Samsung screen.
 
 ---
 
@@ -50,7 +70,7 @@ So the honest target is:
 |---|---|---|
 | Home key opens Clean Home | **Proven on the AU8000; expected here, pending H0** | `.app-context.db` `key_filter` row |
 | Return from a streaming app to Clean Home | Same condition | same |
-| Wake from standby into Clean Home | **Proven on the AU8000; expected here** | `db/appfw/home_appid`, `booting_appid_backup`, `first_screen/type` |
+| Wake from standby into Clean Home | **Unverified here** — vconf is unreadable on this firmware | `db/appfw/home_appid`, `booting_appid_backup`, `first_screen/type` |
 | Cold boot (wall power) into Clean Home | **Unknown on `T-NKM2AKUC`** — check `startup_appid` | `db/appfw/startup_appid`; absent on the AU8000 |
 | Remove or replace Samsung's system UI | **No** | would require root or a Samsung system/partner signature |
 | Survive a firmware update | **No** | update may restore stock DB and keys |

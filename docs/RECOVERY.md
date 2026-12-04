@@ -26,8 +26,10 @@ verified baseline and a restore path that has actually been tested.
    ```
 2. Confirm the preflight says `GO` and the snapshot contains:
    - `db/app-context.db` and any `-journal`/`-wal`/`-shm`;
-   - `baseline.json` with exactly one `XF86Home` rule;
-   - non-empty `home_appid`, `booting_appid_backup`, and `first_screen/type`;
+   - `baseline.json` with exactly one **unconditional** `XF86Home` rule
+     (conditional long-press rules are expected and reported separately);
+   - non-empty `home_appid`, `booting_appid_backup`, and `first_screen/type`,
+     or `vconf_status: unavailable` if the firmware closes the shell channel;
    - the exact model and firmware.
 3. Create the recovery bundle and copy it to a **second offline location**
    (another machine or USB). The repository is not a backup: `snapshots/` is

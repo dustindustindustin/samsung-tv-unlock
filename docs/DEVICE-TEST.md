@@ -117,9 +117,10 @@ Tier-2 change with its own backup and recovery gate. Read
       `verdict: GO`.
 - [ ] `preflight` reports `key_filter` (or the reason it is `unresolved`).
 - [ ] `preflight` reports whether the launcher package is in the app list.
-- [ ] `baseline.json` has exactly one `XF86Home` rule.
+- [ ] `baseline.json` has exactly one **unconditional** `XF86Home` rule.
 - [ ] `home_appid`, `booting_appid_backup`, and `first_screen/type` are
-      non-empty.
+      non-empty, or `vconf_status: unavailable` is recorded because the
+      firmware closes the shell channel.
 - [ ] Record whether `startup_appid` exists (the cold-boot limit).
 - [ ] The snapshot is copied to a second offline location.
 

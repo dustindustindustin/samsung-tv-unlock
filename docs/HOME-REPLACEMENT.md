@@ -52,9 +52,17 @@ Verify it:
 python -m home verify --snapshot snapshots\q70a-2026-12-03
 ```
 
-Stop if any required vconf value is empty, the DB fails `integrity_check`, there
-is not exactly one `XF86Home` rule, or the model/firmware is not the expected
-Q70A.
+Stop if the DB fails `integrity_check`, there is not exactly one
+**unconditional** `XF86Home` rule, or the model/firmware is not the expected
+Q70A. A required vconf value that was *read* but is empty is also a stop. Stock
+firmware may also carry conditional Home rules (for example a long-press
+handler scoped to one package); those are reported, not treated as the route.
+
+Some retail firmware closes the sdb shell channel. On that firmware
+`vconftool` cannot be read at all; the probe records `vconf_status:
+unavailable` and the preflight reports the gap as a warning while the route is
+still proven from `key_filter`. Treat that as a known limit, not as a captured
+value.
 
 ## 2. Preflight: the go/no-go report
 
@@ -71,14 +79,20 @@ It prints `verdict: GO` only when all of these hold:
 - the model and firmware are on the allowlist;
 - every recorded hash still matches and the DB passes `integrity_check`;
 - the baseline schema hash matches the captured database;
-- there is exactly one `XF86Home` rule owned by `com.samsung.tv.csfs`;
-- the three required vconf values are non-empty.
+- there is exactly one **unconditional** `XF86Home` rule, and it is owned by
+  `com.samsung.tv.csfs`;
+- every required vconf value that could be read is non-empty.
 
 It also reports which mechanism the firmware appears to use (`key_filter` or
 `unresolved`), whether the launcher package appears in the captured app list,
 and the cold-boot status. A missing `startup_appid` is recorded as `unknown`,
 not as success: it means a wall power cycle is expected to reach the stock
 viewer. A launcher that is not installed yet is a warning, not a blocker, at H0.
+
+When the firmware refuses the shell channel, `vconf` is recorded as
+`unavailable` rather than guessed. The route is still proven from the database,
+and the missing vconf values are listed as warnings so the owner can see exactly
+what was not captured. They remain a hard blocker if the route is `unresolved`.
 
 `GO` only clears the **backup gate**. It is not permission to apply anything.
 
