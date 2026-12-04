@@ -1,4 +1,3 @@
-<p align="center"><img src="docs/launcher-icon.png" width="92" alt="Clean Home"></p>
 <h1 align="center">Clean Home</h1>
 <p align="center"><em>A quiet, Apple-TV-style launcher for Samsung Tizen TVs.</em></p>
 
