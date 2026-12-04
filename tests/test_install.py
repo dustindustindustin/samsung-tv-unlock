@@ -5,11 +5,25 @@ Run from the repo root:
 
     python -m unittest discover -s tests -t . -v
 """
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-import install
+EXPERIMENTAL = Path(__file__).resolve().parent.parent / "experimental"
+sys.path.insert(0, str(EXPERIMENTAL))
+
+import install  # noqa: E402  (path is set up just above)
+
+
+class InstallerLocationTests(unittest.TestCase):
+    def test_lives_under_experimental_and_resolves_the_repo_root(self):
+        self.assertEqual(Path(install.__file__).resolve().parent, EXPERIMENTAL)
+        self.assertEqual(Path(install.ROOT), EXPERIMENTAL.parent)
+        self.assertTrue((Path(install.ROOT) / "apps" / "Launcher").is_dir())
+        self.assertTrue((Path(install.INSTALLER) / "index.html").is_file())
+        self.assertFalse((EXPERIMENTAL.parent / "install.py").exists())
 
 
 class IpValidationTests(unittest.TestCase):

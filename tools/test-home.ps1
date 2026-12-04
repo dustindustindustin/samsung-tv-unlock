@@ -4,9 +4,9 @@ Run the host-side checks. No TV and no device writes (compileall writes local
 __pycache__ directories).
 
 .DESCRIPTION
-Runs the full unit suite, the secret scan, a Python compile check, and a
-PowerShell syntax check for every script under tools/. Use this before every
-commit that touches home/ or docs.
+Runs the full unit suite, the secret scan, a Python compile check (including
+the quarantined `experimental/` tools), and a PowerShell syntax check for every
+script under tools/. Use this before every commit that touches home/ or docs.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
@@ -27,7 +27,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "secret scan failed" }
 
     Write-Host "== compile =="
-    python -m compileall -q home tools
+    python -m compileall -q home tools experimental
     if ($LASTEXITCODE -ne 0) { throw "compile failed" }
 
     Write-Host "== JavaScript syntax =="

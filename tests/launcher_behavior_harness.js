@@ -178,6 +178,7 @@ function makeTizen(log, apps) {
     },
     systeminfo: {
       getPropertyValue(name, ok, err) {
+        log.push({ api: "property", name });
         if (name === "NETWORK") ok({ networkType: "Wired" });
         else if (name === "VIDEOSOURCE") ok({ connected: [] });
         else err(new Error("no value for " + name)); // incl. WIFI_NETWORK -> no ssid
@@ -244,6 +245,7 @@ function boot(options) {
     cancelAnimationFrame: clock.cancelAnimationFrame
   };
   windowStub.tizen = makeTizen(log, options.tizenApps);
+  if (options.catalog) windowStub.CLEANHOME_WALLPAPERS = options.catalog;
 
   const docListeners = {};
   const documentStub = {
@@ -251,12 +253,44 @@ function boot(options) {
     documentElement: body,
     visibilityState: "visible",
     getElementById: (id) => byId.get(id) || null,
-    createElement: (t) => new Node(t),
+    createElement: (t) => {
+      const n = new Node(t);
+      if (String(t).toLowerCase() === "video") {
+        let src = "";
+        Object.defineProperty(n, "src", {
+          get() { return src; },
+          set(v) {
+            src = String(v);
+            clock.setTimeout(function () {
+              if (/missing|broken/i.test(src)) { if (n.onerror) n.onerror(); }
+              else if (n.onloadedmetadata) n.onloadedmetadata();
+            }, 0);
+          }
+        });
+      }
+      return n;
+    },
     querySelector: (sel) => queryAll(body, sel)[0] || null,
     querySelectorAll: (sel) => queryAll(body, sel),
     addEventListener(t, f) { (docListeners[t] = docListeners[t] || []).push(f); },
     removeEventListener() {}
   };
+
+  function makeImage() {
+    const n = new Node("img");
+    let src = "";
+    Object.defineProperty(n, "src", {
+      get() { return src; },
+      set(v) {
+        src = String(v);
+        clock.setTimeout(function () {
+          if (/missing|broken/i.test(src)) { if (n.onerror) n.onerror(); }
+          else if (n.onload) n.onload();
+        }, 0);
+      }
+    });
+    return n;
+  }
 
   const sandbox = {
     window: windowStub,
@@ -264,7 +298,7 @@ function boot(options) {
     localStorage: storage,
     tizen: windowStub.tizen, // main.js references bare `tizen` as well as window.tizen
     fetch: () => Promise.reject(new Error("offline")),
-    Image: function (src) { const n = new Node("img"); n.src = src; return n; },
+    Image: makeImage,
     setTimeout: clock.setTimeout,
     setInterval: clock.setInterval,
     clearTimeout: clock.clearTimeout,
@@ -316,6 +350,53 @@ function assertDockInGrid(env, assert, label) {
   assert(missing.length === 0,
     label + ": dock tiles missing from Edit Home/All apps [" + missing.join(", ") + "]");
 }
+
+function tileFor(root, label) {
+  for (const c of root.children) {
+    if (c.className.indexOf("tile") < 0) continue;
+    const name = c.children.find(ch => ch.className === "name");
+    if (name && String(name.textContent) === label) return c;
+  }
+  return null;
+}
+
+function appIconSrc(tile) {
+  if (!tile) return null;
+  const img = tile.children.find(ch => ch.className.indexOf("appicon") >= 0);
+  return img ? String(img.src || "") : "";
+}
+
+function wallTileNames(env) {
+  const names = [];
+  for (const c of env.byId.get("wallgrid").children) {
+    if (c.className.indexOf("wp-tile") < 0) continue;
+    const label = c.children.find(ch => ch.className === "wp-name");
+    names.push(label ? String(label.textContent) : "[unnamed]");
+  }
+  return names;
+}
+
+/* Apps whose iconPath exercises each branch of safeIconPath(). */
+const PATH_APPS = [
+  { id: "com.example.safe", name: "Safe App", iconPath: "icons/apps/safe.png" },
+  { id: "com.example.root", name: "Root App", iconPath: "/opt/usr/apps/root/res/icon.png" },
+  { id: "com.example.owner", name: "Owner App", iconPath: "/opt/usr/home/owner/apps_rw/com.example.owner/res/icon.png" },
+  { id: "com.example.shelf", name: "Shelf App", iconPath: "/opt/share/webappservice/apps_icon/all/123/icon.png" },
+  { id: "com.example.file", name: "File App", iconPath: "file:///opt/usr/home/owner/apps_rw/file/res/icon.png" },
+  { id: "com.example.trav", name: "Trav App", iconPath: "../secret.png" },
+  { id: "com.example.abs", name: "Abs App", iconPath: "/etc/passwd" },
+  { id: "com.example.remote", name: "Remote App", iconPath: "https://evil.test/x.png" }
+];
+
+/* Catalog with allowed, traversal, absolute, remote, and missing entries. */
+const BAD_GOOD_CATALOG = [
+  { id: "safe", name: "Safe Wall", file: "wallpapers/safe.mp4", thumb: "wallpapers/thumbs/safe.jpg" },
+  { id: "still", name: "Still Wall", file: "wallpapers/still.png", still: true },
+  { id: "traversal", name: "Traversal Wall", file: "../secret.png", still: true },
+  { id: "remote", name: "Remote Wall", file: "https://evil.test/x.png", still: true },
+  { id: "absolute", name: "Absolute Wall", file: "/etc/passwd", still: true },
+  { id: "missing", name: "Missing Wall", file: "wallpapers/missing.png", still: true }
+];
 
 function sanity(env, assert) {
   // Cold boot with hasTizen(): no demo adopt — the TV list arrives after a
@@ -590,6 +671,57 @@ function scenarioR(env, assert) {
   assert(el.get("controls").hidden === false, "R: controls should stay open when no photos");
 }
 
+/* safeIconPath: only package-relative paths and known Tizen app roots render. */
+function scenarioL(env, assert) {
+  const grid = env.byId.get("grid");
+  const cases = [
+    ["Safe App", "icons/apps/safe.png"],
+    ["Root App", "/opt/usr/apps/root/res/icon.png"],
+    ["Owner App", "/opt/usr/home/owner/apps_rw/com.example.owner/res/icon.png"],
+    ["Shelf App", "/opt/share/webappservice/apps_icon/all/123/icon.png"],
+    ["File App", "file:///opt/usr/home/owner/apps_rw/file/res/icon.png"]
+  ];
+  cases.forEach(([label, expected]) => {
+    assert(appIconSrc(tileFor(grid, label)) === expected,
+      "L: " + label + " should keep its local icon, got " + JSON.stringify(appIconSrc(tileFor(grid, label))));
+  });
+  ["Trav App", "Abs App", "Remote App"].forEach(label => {
+    assert(!appIconSrc(tileFor(grid, label)),
+      "L: " + label + " must fall back, got " + JSON.stringify(appIconSrc(tileFor(grid, label))));
+  });
+}
+
+/* The inline catalog must drop traversal/absolute/remote/missing entries and
+ * keep the allowlisted ones, without relying on fetch() under file://. */
+function scenarioM(env, assert) {
+  const el = env.byId;
+  env.press(38); env.release(38);
+  for (let i = 0; i < 4; i++) { env.press(39); env.release(39); } // utils -> Wallpaper
+  env.press(13); env.release(13);
+  assert(el.get("wallpicker").hidden === false, "M: picker should open");
+  const names = wallTileNames(env);
+  ["Off", "Safe Wall", "Still Wall"].forEach(name => {
+    assert(names.includes(name), "M: expected " + name + ", got [" + names.join(", ") + "]");
+  });
+  ["Traversal Wall", "Remote Wall", "Absolute Wall", "Missing Wall"].forEach(name => {
+    assert(!names.includes(name), "M: " + name + " must be dropped, got [" + names.join(", ") + "]");
+  });
+}
+
+/* Device status is only read while the Settings panel is open. */
+function scenarioN(env, assert) {
+  env.log.length = 0;
+  env.clock.advance(60000);
+  const idle = env.log.filter(c => c.api === "property");
+  assert(idle.length === 0,
+    "N: no background device reads while Settings is closed, got " + JSON.stringify(idle));
+  env.press(38); env.release(38);
+  for (let i = 0; i < 5; i++) { env.press(39); env.release(39); }
+  env.press(13); env.release(13);
+  const opened = env.log.filter(c => c.api === "property");
+  assert(opened.length > 0, "N: opening Settings should read device status");
+}
+
 /* --------------------------------------------------------------- runner */
 async function runScenario(name, drive, options) {
   options = options || {};
@@ -608,14 +740,17 @@ async function main() {
   const scenarios = {
     A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE,
     F: scenarioF, G: scenarioG, H: scenarioH, I: scenarioI, J: scenarioJ,
-    K: scenarioK, R: scenarioR
+    K: scenarioK, L: scenarioL, M: scenarioM, N: scenarioN, R: scenarioR
   };
   const needsSnapshot = !SNAPSHOT_APPS;
   const options = {
     E: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot },
     I: { tizenApps: "ERROR", skipSanity: true },
     J: { tizenApps: [], skipSanity: true, skip: needsSnapshot },
-    K: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot }
+    K: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot },
+    L: { tizenApps: PATH_APPS, skipSanity: true },
+    M: { catalog: BAD_GOOD_CATALOG, skipSanity: true },
+    N: {}
   };
   const results = {};
   for (const name of Object.keys(scenarios)) {

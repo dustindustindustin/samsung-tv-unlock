@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Clean Home installer: a local setup wizard that installs the launcher on a Samsung TV.
+"""Clean Home installer (experimental, unsupported).
 
-    python3 install.py
+    python3 experimental/install.py
+
+This guided wizard is kept for reference only. It is not part of the trusted
+release, it shells out to `tools/deploy-launcher.sh`, and it is **not
+Windows-ready**. The supported paths are `tools/build-windows.ps1` on Windows
+and `tools/deploy-launcher.sh` on macOS/Linux.
 
 It binds to 127.0.0.1 only, every API call carries a per-run token, and it stops
 with Ctrl+C. The wizard writes its own settings to ~/.cleanhome and calls
@@ -29,9 +34,9 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-ROOT = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 LAUNCHER = os.path.join(ROOT, "apps", "Launcher")
-INSTALLER = os.path.join(ROOT, "installer")
+INSTALLER = os.path.join(ROOT, "experimental", "installer")
 SECRETS = os.path.expanduser("~/.cleanhome")
 SETTINGS = os.path.join(SECRETS, "installer.json")
 TOKEN = secrets.token_urlsafe(18)

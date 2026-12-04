@@ -11,6 +11,7 @@ done
 
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python
+"$PYTHON" "$ROOT/tools/build-wallpaper-catalog.py" --launcher "$ROOT/apps/Launcher"
 "$PYTHON" "$ROOT/tools/preview_server.py" "$ROOT/apps/Launcher" "$PORT" &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true' EXIT

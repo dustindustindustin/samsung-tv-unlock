@@ -25,11 +25,13 @@ Only rebuild/inspect a `.wgt` when the phase is complete.
 | 3 | Curation, grid viewport, key registration | TVR-03, TVR-04, TVR-06, TVR-30 | ✅ |
 | 4 | Build/deploy/secret-scan tooling | T-01…T-08, T-10, T-14 | ✅ (T-03/T-04/T-05/T-06/T-07/T-08/T-10/T-14) |
 | 5 | Home verification/integrity | H-01…H-09, H-12 | ✅ core; H-05 provenance note remains |
-| 6 | Documentation sync + final gate | DOC-01…DOC-15, TVR-24 | ✅ docs; WGT rebuild still deferred |
+| 6 | Documentation sync + final gate | DOC-01…DOC-15, TVR-24 | ✅ docs; WGT rebuilt |
+| 7 | Follow-up P2/P3 batch (path safety, wallpapers, icon, focus, poll, installer relocation) | TVR-20, TVR-22, TVR-27, TVR-29, TVR-31, TVR-34, TVR-35, TVR-36 | ✅ |
 
 Deferred deliberately: HDMI/source switching (TVR-08 / Q4) needs the `tvwindow`
-API and a TV, and the Home write path (H-10/H-11) remains gated. Both are
-documented as open rather than silently "fixed".
+API and a TV, the resume/reload check (TVR-21) needs the device, and the Home
+write path (H-10/H-11) remains gated. These are documented as open rather than
+silently "fixed".
 
 ## Phase 1 — test foundation
 
@@ -110,6 +112,21 @@ documented as open rather than silently "fixed".
 - Record the final test count and any remaining deferred items in the progress
   log below.
 
+## Phase 7 — follow-up P2/P3 batch (2026-12-04)
+
+- `safeIconPath`/`safeLocalAsset`: reject `..` and encoded traversal; absolute
+  icon paths are allowed only under the known Tizen app roots.
+- Wallpapers: generate `wallpapers.js` so the catalog loads under `file://`
+  without `fetch()`; add a video poster and an error fallback; probe the real
+  media file instead of a thumbnail.
+- `icon.png`: 1254×1254 / 390 KB → 512×512 / 70 KB. `check-package.py` now
+  enforces PNG validity, square dimensions, ≤512 px, and ≤256 KB.
+- Grid: 4 px focus ring and brighter inactive labels.
+- Device status: poll only while the Settings panel is open; refresh on open
+  and on visibility.
+- Installer: `install.py` + `installer/` moved to `experimental/` (Q9); repo
+  root resolution fixed; documented as unsupported and non-Windows.
+
 ## Progress log
 
 - **2026-12-04** — Plan created from the quality review. No code changes yet.
@@ -117,7 +134,7 @@ documented as open rather than silently "fixed".
   fixture and covers A–R; launcher key/view/dock/lifecycle fixes landed;
   curation, grid viewport, color-key registration, package-ID deploy,
   family-photo opt-in, package-check and secret-scan hardening landed. Gate:
-  147 tests pass; see final run below.
+  147 tests pass.
 - **2026-12-04** — Phase 5 landed: snapshot/bundle verification now reads
   `SHA256SUMS`; new bundles cover `BACKUP.json`; sidecar failures are recorded
   (WAL missing sidecar is fatal); UID commands use exact templates; app-id is
@@ -127,20 +144,24 @@ documented as open rather than silently "fixed".
   TVR-FIX-PLAN). A build-only run with `cleanhome-q70a` produced
   `build/CleanHome.wgt` SHA-256
   `643ee583f62120d6023f0eb696130a120b02ad730a10c936b9919f950fe8fd14`;
-  package check clean. No TV was contacted.
+  package check clean.
+- **2026-12-04** — Phase 7 follow-up landed (TVR-20, TVR-22, TVR-27, TVR-29,
+  TVR-31, TVR-34, TVR-35, TVR-36). The harness now covers path safety (L),
+  inline-catalog filtering/probing (M), and the Settings-only device poll (N).
+  153 tests pass; package rebuilt: `f9d330ef…bce230`. No TV was contacted.
 
 ### Final gate
 
 | Check | Result |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 147 tests, OK |
-| `node tests/launcher_behavior_harness.js` | A–R all pass |
+| `python -m unittest discover -s tests -t .` | 153 tests, OK |
+| `node tests/launcher_behavior_harness.js` | A–N and R all pass |
 | `node --check apps/Launcher/main.js` | clean |
 | `python tools/secret-scan.py` | clean |
-| `python -m compileall -q home tools tests` | clean |
+| `python -m compileall -q home tools tests experimental` | clean |
 | `tools/test-home.ps1` | all host checks passed |
-| `python tools/check-package.py build/CleanHome.wgt` | clean, `7011c522…c990a` |
+| `python tools/check-package.py build/CleanHome.wgt` | clean, `f9d330ef…bce230` |
 
-Still deferred: HDMI/source switching (TVR-08), system app-ID verification,
-wallpaper file/poster probing, icon.png resize, a real device test, and the
-Home write path. The old `3c5568…d1ed4` WGT must not be installed.
+Still deferred: HDMI/source switching (TVR-08/18), system app-ID verification,
+a real device test (including resume/reload, TVR-21), and the Home write path.
+The old `3c5568…d1ed4` WGT must not be installed.

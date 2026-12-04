@@ -258,12 +258,15 @@ html, body {
   align-content: start;
 }
 .grid[hidden] { display: none; }
-.grid .tile { margin-right: 0; background: #1c1c1e; }
-.grid .tile.focus { box-shadow: 0 0 0 3px #ffffff; }
+.grid .tile { margin-right: 0; background: #232327; }
+.grid .tile.focus {
+  background: #2e2e34;
+  box-shadow: 0 0 0 4px #ffffff, 0 12px 28px rgba(0,0,0,0.55);
+}
 .grid .tile .name {
   opacity: 1; transform: none;
   font-size: 22px; bottom: 10px;
-  color: rgba(243,245,248,0.72);
+  color: rgba(243,245,248,0.88);
 }
 .grid .tile.focus .name { color: #f3f5f8; }
 
@@ -277,7 +280,7 @@ html, body {
   color: rgba(243,245,248,0.6);
 }
 .empty[hidden] { display: none; }
-.hint { margin-top: 14px; font-size: 24px; color: rgba(243,245,248,0.35); }
+.hint { margin-top: 14px; font-size: 24px; color: rgba(243,245,248,0.55); }
 
 .toast {
   position: absolute;

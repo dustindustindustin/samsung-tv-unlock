@@ -20,6 +20,7 @@
   var STORE_KEY = "cleanhome.v2";
   var MAX_DOCK = 9;
   var ROW_H = 158;
+  var NETWORK_POLL_MS = 15000;
 
   var INTERNAL_IDS = [
     "adplatform.ADPlayer", "WykOS4t4F0.cmsWebApp", "25emanual3.emanual",
@@ -180,7 +181,6 @@
     };
     incoming.onload = function () {
       if (token !== stillLoadToken) return;
-      incoming.classList.add("on");
       if (!transition || !current.classList.contains("on")) {
         current.classList.remove("on");
         stillActive = stillActive ? 0 : 1;
@@ -220,11 +220,22 @@
       }
     }
     if (wp.file && !still) {
+      var poster = safeLocalAsset(wp.thumb);
+      if (poster) el.wallpaper.setAttribute("poster", poster);
+      else el.wallpaper.removeAttribute("poster");
+      // If a probed file disappears before playback, show its poster instead
+      // of leaving a black or half-loaded video element.
+      el.wallpaper.onerror = function () {
+        var fallback = safeLocalAsset(wp.thumb);
+        if (fallback) showStill(fallback, false);
+      };
       el.wallpaper.src = wp.file;
       el.wallpaper.classList.add("on");
       el.wallpaperDim.classList.add("on");
       playWallpaper();
     } else {
+      el.wallpaper.onerror = null;
+      el.wallpaper.removeAttribute("poster");
       el.wallpaper.classList.remove("on");
       if (!still) el.wallpaperDim.classList.remove("on");
       el.wallpaper.pause();
@@ -260,19 +271,80 @@
       scheduleFamilyCarousel();
     }
   }
+  function probeImage(src) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () { resolve(true); };
+      img.onerror = function () { resolve(false); };
+      img.src = src;
+    });
+  }
+  function probeVideo(src) {
+    return new Promise(function (resolve) {
+      var video = null;
+      var done = false;
+      function finish(ok) {
+        if (done) return;
+        done = true;
+        if (video) {
+          video.onloadedmetadata = null;
+          video.onerror = null;
+          try { video.removeAttribute("src"); video.load(); } catch (e) {}
+        }
+        resolve(ok);
+      }
+      try { video = document.createElement("video"); } catch (e) { resolve(true); return; }
+      video.preload = "metadata";
+      video.onloadedmetadata = function () { finish(true); };
+      video.onerror = function () { finish(false); };
+      // A slow or hung metadata read must not leave the picker empty forever.
+      setTimeout(function () { finish(true); }, 4000);
+      video.src = src;
+    });
+  }
+  /* Probe the actual media file, not just a thumbnail, so a catalog entry
+   * whose video/image is missing cannot render as a selectable black tile. */
   function availableWallpapers(list, done) {
     var checks = list.map(function (wp) {
-      if (!wp.thumb) return Promise.resolve(true);
-      return new Promise(function (resolve) {
-        var img = new Image();
-        img.onload = function () { resolve(true); };
-        img.onerror = function () { resolve(false); };
-        img.src = safeLocalAsset(wp.thumb);
-      });
+      if (!wp.file) return Promise.resolve(true);
+      var media = safeLocalAsset(wp.file);
+      if (!media) return Promise.resolve(false);
+      return isStillWallpaper(wp) ? probeImage(media) : probeVideo(media);
     });
     Promise.all(checks).then(function (flags) {
       done(list.filter(function (_, i) { return flags[i]; }));
     }).catch(function () { done(list); });
+  }
+
+  function mergeCatalog(list) {
+    if (!Array.isArray(list) || !list.length) return WALLPAPERS;
+    var off = WALLPAPERS.filter(function (w) { return !w.file; });
+    var known = {}; WALLPAPERS.forEach(function (w) { known[w.id] = true; });
+    var extra = list.filter(function (w) {
+      return w && w.id && safeLocalAsset(w.file) && !known[w.id];
+    }).map(function (w) {
+      return {
+        id: String(w.id),
+        name: String(w.name || w.id),
+        file: safeLocalAsset(w.file),
+        thumb: safeLocalAsset(w.thumb),
+        category: w.category,
+        still: !!w.still
+      };
+    });
+    if (!extra.length) return WALLPAPERS;
+    return off.concat(WALLPAPERS.filter(function (w) { return w.file; }), extra);
+  }
+
+  function applyCatalog(list, done) {
+    availableWallpapers(mergeCatalog(list), function (filtered) {
+      WALLPAPERS = filtered.length
+        ? filtered
+        : WALLPAPERS.filter(function (w) { return !w.file; });
+      if (state.wallOpen) renderWallPicker();
+      restoreFamilyCarousel();
+      done();
+    });
   }
 
   function loadWallpaperCatalog() {
@@ -289,31 +361,17 @@
       }
       setWallpaper(pick, { silent: true });
     }
+    // The build writes wallpapers.js beside wallpapers.json. Loading the
+    // catalog as a script works under file:// (where fetch is not available);
+    // the fetch path is only a browser-preview fallback.
+    var inline = typeof window !== "undefined" ? window.CLEANHOME_WALLPAPERS : null;
+    if (Array.isArray(inline)) {
+      applyCatalog(inline, settle);
+      return;
+    }
     fetch("wallpapers.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (list) {
       if (!Array.isArray(list) || !list.length) { settle(); return; }
-      var off = WALLPAPERS.filter(function (w) { return !w.file; });
-      var known = {}; WALLPAPERS.forEach(function (w) { known[w.id] = true; });
-      var extra = list.filter(function (w) {
-        return w && w.id && safeLocalAsset(w.file) && !known[w.id];
-      }).map(function (w) {
-        return {
-          id: String(w.id),
-          name: String(w.name || w.id),
-          file: safeLocalAsset(w.file),
-          thumb: safeLocalAsset(w.thumb),
-          category: w.category,
-          still: !!w.still
-        };
-      });
-      var merged = extra.length
-        ? off.concat(WALLPAPERS.filter(function (w) { return w.file; }), extra)
-        : WALLPAPERS;
-      availableWallpapers(merged, function (filtered) {
-        WALLPAPERS = filtered.length ? filtered : off;
-        if (state.wallOpen) renderWallPicker();
-        restoreFamilyCarousel();
-        settle();
-      });
+      applyCatalog(list, settle);
     }).catch(settle);
   }
   function wallpaperFocus() {
@@ -346,12 +404,17 @@
     WALLPAPERS.forEach(function (wp, i) {
       var t = document.createElement("div");
       t.className = "wp-tile" + (i === wallpaperIndex ? " sel" : "") + (wp.file ? "" : " off");
-      if (wp.thumb) {
+      var thumb = safeLocalAsset(wp.thumb);
+      if (thumb) {
         var img = document.createElement("img");
         img.alt = "";
-        img.setAttribute("data-src", wp.thumb);
+        img.setAttribute("data-src", thumb);
         img.setAttribute("loading", "lazy");
         img.setAttribute("decoding", "async");
+        img.onerror = function () {
+          img.removeAttribute("src");
+          img.removeAttribute("data-src");
+        };
         t.appendChild(img);
       } else if (!wp.file) {
         t.textContent = "Off";
@@ -469,6 +532,7 @@
     state.modalAction = null;
     state.controlsIndex = 0;
     el.controls.hidden = false;
+    readNetwork();
     renderControls();
   }
   function closeControls() {
@@ -732,27 +796,49 @@
 
   // ---------------------------------------------------------------- render
   /* App metadata comes from the TV, so treat iconPath as untrusted. Only local
-   * relative paths and file:// URLs are allowed; a remote URL is dropped. */
+   * package-relative paths and the known Tizen app roots are allowed; a remote
+   * URL, a traversal, or any other absolute path is dropped. */
+  function hasTraversal(path) {
+    return /(?:^|\/)\.\.(?:\/|$)/.test(path) || /%2e%2e/i.test(path);
+  }
+  var ICON_ROOTS = [
+    "/opt/usr/apps/",
+    "/opt/usr/home/owner/apps_rw/",
+    "/opt/usr/share/",
+    "/opt/share/webappservice/apps_icon/",
+    "/home/owner/apps_rw/"
+  ];
+  function underIconRoot(path) {
+    var local = path.replace(/^file:\/\//i, "");
+    for (var i = 0; i < ICON_ROOTS.length; i++) {
+      if (local.indexOf(ICON_ROOTS[i]) === 0) return true;
+    }
+    return false;
+  }
   function safeIconPath(value) {
     var path = String(value || "").trim();
     if (!path || path.length > 512) return "";
     if (/[\u0000-\u001f\\]/.test(path)) return "";
     if (/^(?:https?|data|javascript|blob|ftp):/i.test(path)) return "";
     if (path.indexOf("//") === 0) return "";
-    if (/^file:\/\//i.test(path)) return path;
-    if (path.charAt(0) === "/") return path;
+    if (hasTraversal(path)) return "";
+    if (path.charAt(0) === "/" || /^file:\/\//i.test(path)) {
+      return underIconRoot(path) ? path : "";
+    }
     if (/^[a-z0-9._-]+(?:\/[a-z0-9._-]+)*$/i.test(path)) return path;
     return "";
   }
 
-  /* Wallpaper entries are local package assets; reject any scheme or
-   * protocol-relative value so a edited catalog cannot trigger a request. */
+  /* Wallpaper entries are local package assets; reject any scheme, absolute
+   * path, or traversal so an edited catalog cannot reach outside the package. */
   function safeLocalAsset(value) {
     var path = String(value || "").trim();
     if (!path || path.length > 512) return "";
     if (/[\u0000-\u001f\\]/.test(path)) return "";
     if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return "";
     if (path.indexOf("//") === 0) return "";
+    if (path.charAt(0) === "/") return "";
+    if (hasTraversal(path)) return "";
     return path;
   }
 
@@ -1690,7 +1776,9 @@
     // paint before doing any background work.
     setTimeout(loadWallpaperCatalog, 0);
     setTimeout(readNetwork, 250);
-    setInterval(readNetwork, 10000);
+    // Device status is only visible in the Settings panel, so poll only while
+    // that panel is open instead of every 10 s for the whole session.
+    setInterval(function () { if (state.controlsOpen) readNetwork(); }, NETWORK_POLL_MS);
     // tizen.application.addAppInfoEventListener is not available on this TV's
     // profile (it throws), so installs/uninstalls are picked up by the
     // visibilitychange re-check and the explicit Refresh control instead.

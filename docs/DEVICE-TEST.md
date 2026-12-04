@@ -73,8 +73,12 @@ change the TV's system state to work around it.
 - [ ] D-pad moves focus; **OK** opens exactly one app; **Back** returns.
 - [ ] **Wallpaper → OK** applies and closes the picker; it does not reopen or
       launch an app, including when OK is held.
+- [ ] A video wallpaper shows its poster before playback, and a catalog entry
+      whose media file is missing is not listed.
 - [ ] **Settings → OK** on TV, HDMI, Wi-Fi, TV settings, Theme, Family
       carousel, and Samsung Home acts once; it does not reopen or double-launch.
+- [ ] Opening **Settings** shows current network/HDMI status immediately,
+      without waiting for the background poll.
 - [ ] Holding OK on a dock tile enters reorder; repeats do not lock it; a fresh
       OK locks; Back cancels (including while OK is held).
 - [ ] The red/green color keys change the wallpaper.
@@ -87,7 +91,8 @@ change the TV's system state to work around it.
       covered; the first row is not cut off; the last row is reachable.
 - [ ] Edit Home toggles the green dot; the dock limit is enforced; the dock
       does not appear behind the grid.
-- [ ] Theme → Six columns reflows the grid; focus is visible at TV distance.
+- [ ] Theme → Six columns reflows the grid; the focus ring and inactive labels
+      are readable at TV distance.
 
 ### Lifecycle
 

@@ -1,4 +1,5 @@
 """Tests for the .wgt package inspector. No Tizen tools required."""
+import base64
 import tempfile
 import unittest
 import zipfile
@@ -14,22 +15,33 @@ SPEC = importlib.util.spec_from_file_location(
 check_package = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check_package)
 
+# A real 1x1 PNG: the package check only cares that it parses and is square.
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
 BASE = {
     "index.html": '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'">',
     "main.js": "var answer = 42;",
     "style.css": "body { color: white; }",
     "config.xml": "<widget><name>Clean Home</name></widget>",
-    "icon.png": "not-a-real-png",
+    "icon.png": TINY_PNG,
 }
 
 
-def build(tmp: Path, extra: dict[str, str] | None = None) -> Path:
+def fake_png(width: int, height: int) -> bytes:
+    return (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\r" + b"IHDR"
+            + width.to_bytes(4, "big") + height.to_bytes(4, "big")
+            + b"\x08\x06\x00\x00\x00")
+
+
+def build(tmp: Path, extra: dict | None = None) -> Path:
     contents = dict(BASE)
     contents.update(extra or {})
     path = tmp / "CleanHome.wgt"
     with zipfile.ZipFile(path, "w") as archive:
-        for name, text in contents.items():
-            archive.writestr(name, text)
+        for name, data in contents.items():
+            archive.writestr(name, data)
     return path
 
 
@@ -119,6 +131,32 @@ class PackageCheckTests(unittest.TestCase):
             path = Path(directory) / "bad.wgt"
             path.write_text("nope", encoding="utf-8")
             self.assertTrue(check_package.check(str(path)))
+
+
+class IconAssetTests(unittest.TestCase):
+    def test_non_square_icon_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"icon.png": fake_png(128, 96)})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("square" in error for error in errors), errors)
+
+    def test_oversized_icon_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"icon.png": fake_png(1254, 1254)})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("max 512px" in error for error in errors), errors)
+
+    def test_non_png_icon_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"icon.png": b"not-a-png"})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("valid PNG" in error for error in errors), errors)
+
+    def test_shipped_icon_is_512_and_compact(self):
+        icon = Path(__file__).resolve().parent.parent / "apps" / "Launcher" / "icon.png"
+        data = icon.read_bytes()
+        self.assertEqual(check_package.png_size(data), (512, 512))
+        self.assertLessEqual(len(data), check_package.MAX_ICON_BYTES)
 
 
 if __name__ == "__main__":

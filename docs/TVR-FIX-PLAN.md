@@ -10,7 +10,7 @@ updated as each phase lands; the progress log at the bottom is append-only.
 | Item | Value |
 |---|---|
 | Source baseline commit | `8b260c8` (clean tree); report added in `7b762cb` |
-| WGT SHA-256 | `643ee583f62120d6023f0eb696130a120b02ad730a10c936b9919f950fe8fd14` — rebuilt 2026-12-04 after the review fixes; old `3c5568…d1ed4` must not be installed. Device test still gated. |
+| WGT SHA-256 | `f9d330efb16d28fc6eae93cab685a01453e51317199b36f6a9ff526352bce230` — rebuilt 2026-12-04 after the follow-up fixes; old `3c5568…d1ed4` must not be installed. Device test still gated. |
 | Filter audit baseline | 43 raw → 42 isConsumer → 37 isCurated → 36 visible (report Appendix A) |
 | Tests at baseline | `python -m unittest discover -s tests -t .` — 107 pass, all static |
 
@@ -42,10 +42,10 @@ python tools/check-package.py build/CleanHome.wgt
 | 2 | First-run bootstrap & dock resolution — no persisted demo seed; `defaultDock()` on real list; store normalization; fresh app-list lifecycle (TVR-07/09) | TVR-02, TVR-07, TVR-09, TVR-11, TVR-16, TVR-32 | ✅ fixed & verified |
 | 3 | App filters — explicit KEEP/DUPLICATE maps; no generic name-prefix dedupe; curation policy + e-Manual ID fix | TVR-03, TVR-17, TVR-30 | ✅ fixed & verified |
 | 4 | Grid viewport — clipped scroll region, clamped offsets, no overlap with clock/shelf/utilities; focus-state resets | TVR-04, TVR-15 | ✅ fixed & verified |
-| 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | 🔧 run ID fixed; installer/platform move still open |
+| 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | ✅ run ID fixed; installer relocated; platform limit documented |
 | 6 | Keys & TV integrations — register or remove color/media-key claims; HDMI scope decision; system app IDs | TVR-06, TVR-08, TVR-18 | 🔧 keys fixed; HDMI/system IDs still open |
 | 7 | Family-photo privacy — explicit opt-in on every path; `.gitignore` extension | TVR-10 | ✅ fixed & verified |
-| 8 | Polish — clock locale, empty-state OK, toast position, cache validation, wallpaper robustness, WGT hygiene, focus cue, background work, asset details; dead-code sweep (TVR-33) at the end | TVR-12, TVR-13, TVR-14, TVR-19, TVR-20, TVR-21, TVR-22, TVR-29, TVR-31, TVR-33, TVR-34, TVR-35, TVR-36 | 🔧 core lifecycle/focus/dead code fixed; clock/toasts/wallpaper/background still open |
+| 8 | Polish — clock locale, empty-state OK, toast position, cache validation, wallpaper robustness, WGT hygiene, focus cue, background work, asset details; dead-code sweep (TVR-33) at the end | TVR-12, TVR-13, TVR-14, TVR-19, TVR-20, TVR-21, TVR-22, TVR-29, TVR-31, TVR-33, TVR-34, TVR-35, TVR-36 | ✅ lifecycle/focus/clock/toasts/wallpaper/background/asset work landed; resume is a device check |
 | 9 | Tests & package checks — headless behavior harness with Tizen mock, filter audit over the real snapshot, grid geometry, zero-byte/SVG/XML/icon checks in `check-package.py`, `node --check` in `test-home.ps1` | TVR-23 | ✅ harness + package checks landed |
 | 10 | Docs + rebuild — README/LAUNCHER-DESIGN/DEVICE-TEST accuracy, licensing notices, new WGT SHA-256, DUID note | TVR-24, TVR-25, TVR-26 | ✅ docs, NOTICE, and hash recorded; device test still gated |
 
@@ -74,23 +74,23 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
 | TVR-17 | P2 | "All apps" is curated, no show-all escape hatch, dead toggle code | 3 | ✅ explicit curated maps; dead toggle removed; README documents curation |
 | TVR-18 | P2 | HDMI status stuck on "Checking…" after a VIDEOSOURCE error | 6 | ⬜ |
 | TVR-19 | P2 | Corrupt cached app list throws during boot | 8 | ✅ cache timestamp/entry validation |
-| TVR-20 | P2 | Wallpaper catalog `fetch()` under file:// unverified; no video poster | 8 | ⬜ |
+| TVR-20 | P2 | Wallpaper catalog `fetch()` under file:// unverified; no video poster | 8 | ✅ inline `wallpapers.js` (no file:// fetch), video poster, real media probing |
 | TVR-21 | P2 | Resume behavior with `background-support="disable"` unverified | 8 | ⬜ (device test) |
-| TVR-22 | P2 | WGT contains `.tproject`, empty/unused icons, oversized icon.png | 8 | 🔧 junk/zero-byte assets removed; oversized icon.png remains |
+| TVR-22 | P2 | WGT contains `.tproject`, empty/unused icons, oversized icon.png | 8 | ✅ 512×512 / 70 KB `icon.png`; package check enforces size/dimensions |
 | TVR-23 | P2 | Tests are static only; `check-package.py` misses SVG/zero-byte/XML/icon checks | 9 | ✅ behavior harness A–R, package check, node --check |
 | TVR-24 | P2 | Docs describe unimplemented or untrue behavior | 10 | ✅ README/DEVICE-TEST/LAUNCHER-DESIGN/HARDENING synced |
 | TVR-25 | P2 | Brand marks + Outfit font need redistribution review | 10 | ✅ NOTICE.md; owner Q8 approval recorded |
-| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ✅ rebuilt WGT `0edd3049…91c85` |
-| TVR-27 | P3 | `install.py` not Windows-ready (paths, bash) | 5 | ⬜ |
+| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ✅ rebuilt WGT `f9d330ef…bce230` |
+| TVR-27 | P3 | `install.py` not Windows-ready (paths, bash) | 5 | ✅ moved to `experimental/`; unsupported + non-Windows documented; tests enforce location |
 | TVR-28 | P3 | `deploy-launcher.sh` defaults to a PROFILE that may not exist | 5 | ✅ direct deploy now requires PROFILE |
-| TVR-29 | P3 | `safeIconPath`/`safeLocalAsset` allow absolute paths and `..` | 8 | ⬜ |
+| TVR-29 | P3 | `safeIconPath`/`safeLocalAsset` allow absolute paths and `..` | 8 | ✅ traversal rejected; absolute only under known Tizen app roots |
 | TVR-30 | P3 | Curation noise; e-Manual hidden under the wrong ID | 3 | ✅ real e-Manual id hidden |
-| TVR-31 | P3 | Wallpaper edge cases: thumb-only check, double `on`, no `onerror` | 8 | 🔧 onerror fallback added; file/thumb probing remains |
+| TVR-31 | P3 | Wallpaper edge cases: thumb-only check, double `on`, no `onerror` | 8 | ✅ media-file probe, onerror fallback, single `on` |
 | TVR-32 | P3 | `adopt()` normalizes dock in memory but does not always save it | 2 | ✅ final SETTINGS filter resyncs `store.dock` + `saveStore()` unconditionally |
 | TVR-33 | P3 | Dead code / unused helpers and constants | 8 (end) | ✅ rail, setGlow, USER_IDS, toggle, plates removed |
-| TVR-34 | P3 | Weak grid focus cue; low-contrast inactive text | 8 | 🔧 grid focus outline added; inactive contrast review remains |
-| TVR-35 | P3 | Background work: 10 s network poll, 15 s-late clock | 8 | 🔧 clock minute alignment + hidden poll guard; 10 s poll remains |
-| TVR-36 | P3 | App-icon overflow from inherited transform; icon size | 8 | 🔧 icon transform reset; icon.png size remains |
+| TVR-34 | P3 | Weak grid focus cue; low-contrast inactive text | 8 | ✅ 4px focus ring + brighter inactive grid labels |
+| TVR-35 | P3 | Background work: 10 s network poll, 15 s-late clock | 8 | ✅ polls only while Settings is open; refreshed on open/visibility |
+| TVR-36 | P3 | App-icon overflow from inherited transform; icon size | 8 | ✅ icon transform reset; `icon.png` 512×512 |
 
 ## Open owner decisions (report §9)
 
@@ -186,3 +186,15 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
   `build/CleanHome.wgt` (`643ee583…8fd14`, package check clean). Remaining:
   HDMI/system IDs, clock/toasts/wallpaper edge cases, licensing, device test,
   and the Home write path.
+
+- **2026-12-04** — Follow-up P2/P3 batch (TVR-20, TVR-22, TVR-27, TVR-29,
+  TVR-31, TVR-34, TVR-35, TVR-36). Launcher: traversal/absolute-path
+  allowlisting; generated `wallpapers.js` so the catalog loads under `file://`;
+  video poster + `onerror` fallback; real media probing; 512×512 icon;
+  4 px grid focus ring and brighter labels; device poll only while Settings is
+  open. Installer moved to `experimental/` and marked unsupported/non-Windows.
+  Harness adds scenarios L (path safety), M (catalog filtering/probing), and N
+  (Settings-only poll). **153 tests pass**; rebuilt
+  `build/CleanHome.wgt` (`f9d330ef…bce230`, package check clean). Still NO-GO
+  for the first TV test: HDMI/system IDs, resume, and the device checklist
+  remain open.

@@ -34,10 +34,10 @@ The full-scope tooling is quarantined under
 
 | Item | State |
 |---|---|
-| Standalone launcher | TVR fixes in progress: P0/P1 key-state, dock, curation, grid, and tooling fixes landed with regression coverage; **still NO-GO for first TV test** until the remaining phases close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
+| Standalone launcher | Host-side review fixes landed, including the P2/P3 cleanup (paths, wallpapers, icon, focus, background poll); **still NO-GO for first TV test** until HDMI/source switching and the device checklist close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
-| Signed package | `build/CleanHome.wgt` — rebuilt after the 2026-12-04 fixes; SHA-256 `643ee583f62120d6023f0eb696130a120b02ad730a10c936b9919f950fe8fd14`; still requires the device checklist and owner approval |
+| Signed package | `build/CleanHome.wgt` — rebuilt after the 2026-12-04 fixes; SHA-256 `f9d330efb16d28fc6eae93cab685a01453e51317199b36f6a9ff526352bce230`; still requires the device checklist and owner approval |
 | TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
 | Recovery bundles | Two hash-checked copies (PC + USB); verify now also checks `SHA256SUMS` |
 | Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
@@ -120,10 +120,12 @@ apps/Launcher/wallpapers/          # .mp4/.webm or .jpg/.png/.webp
 apps/Launcher/wallpapers/thumbs/   # optional <same-name>.jpg thumbnail
 ```
 
-The build scans those folders and generates `wallpapers.json` for the package;
-it never fetches a wallpaper from the network. Everything under
-`wallpapers/` is gitignored except the tracked `wallpapers/README.md`, so your
-own media (including `thumbs/` and `family/`) stays out of Git.
+The build scans those folders and generates `wallpapers.json` plus
+`wallpapers.js` for the package. The launcher loads the `.js` catalog, so it
+works under `file://` without a local fetch and never fetches a wallpaper from
+the network. Everything under `wallpapers/` is gitignored except the tracked
+`wallpapers/README.md`, so your own media (including `thumbs/` and `family/`)
+stays out of Git.
 
 ## Family photo wallpapers (optional, local only)
 
@@ -214,10 +216,13 @@ route is ever changed, [`docs/RECOVERY.md`](docs/RECOVERY.md) and
 
 ## Unsupported / experimental
 
-The old guided installer is kept as an optional developer tool, but it is not
-part of the trusted release. Backup/restore, Home-button/DB tooling, the Spotify
-bridge, and the TV agent are quarantined under
-[`experimental/`](experimental/README.md). Do not run them on a household TV.
+The old guided installer lives at
+[`experimental/install.py`](experimental/install.py) with its assets in
+[`experimental/installer/`](experimental/installer/). It requires a POSIX shell
+(`tools/deploy-launcher.sh`) and is not Windows-ready or supported. Backup/
+restore, Home-button/DB tooling, the Spotify bridge, and the TV agent are also
+quarantined under [`experimental/`](experimental/README.md). Do not run them on
+a household TV.
 
 ## Assets and licensing
 

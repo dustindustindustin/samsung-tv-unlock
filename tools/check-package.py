@@ -55,6 +55,19 @@ SECRET_PATTERNS = (
     ("Spotify refresh token", re.compile(r"spotifyRefreshToken\s*[:=]")),
 )
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_ICON_BYTES = 256 * 1024
+MAX_ICON_PX = 512
+
+
+def png_size(data: bytes) -> tuple[int, int] | None:
+    """Return (width, height) from a PNG IHDR, or None if it is not a PNG."""
+    if len(data) < 24 or not data.startswith(PNG_SIGNATURE):
+        return None
+    if data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
 
 def check(path: str, allow_family: bool = False) -> list[str]:
     errors: list[str] = []
@@ -74,6 +87,25 @@ def check(path: str, allow_family: bool = False) -> list[str]:
         for info in archive.infolist():
             if not info.is_dir() and info.file_size == 0:
                 errors.append("zero-byte file in package: %s" % info.filename)
+
+        icon_info = next((i for i in archive.infolist()
+                          if i.filename.lower() == "icon.png"), None)
+        if icon_info is not None:
+            if icon_info.file_size > MAX_ICON_BYTES:
+                errors.append("icon.png is %d bytes (max %d)"
+                              % (icon_info.file_size, MAX_ICON_BYTES))
+            else:
+                size = png_size(archive.read(icon_info))
+                if size is None:
+                    errors.append("icon.png is not a valid PNG")
+                else:
+                    width, height = size
+                    if width != height:
+                        errors.append("icon.png is %dx%d (must be square)"
+                                      % (width, height))
+                    if width > MAX_ICON_PX or height > MAX_ICON_PX:
+                        errors.append("icon.png is %dx%d (max %dpx)"
+                                      % (width, height, MAX_ICON_PX))
 
         for name in names:
             pure = PurePosixPath(name)

@@ -33,6 +33,10 @@ class WallpaperCatalogTests(unittest.TestCase):
             self.assertEqual(by_id["clip"]["thumb"], "wallpapers/thumbs/clip.jpg")
             self.assertTrue(by_id["photo"]["still"])
             self.assertNotIn("notes", by_id)
+            script = (launcher / "wallpapers.js").read_text(encoding="utf-8")
+            self.assertIn("window.CLEANHOME_WALLPAPERS", script)
+            self.assertIn('"id":"clip"', script)
+            self.assertNotIn("notes", script)
 
     def test_duplicate_stems_do_not_repeat_the_id(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -49,6 +53,8 @@ class WallpaperCatalogTests(unittest.TestCase):
             catalog = json.loads((launcher / "wallpapers.json").read_text(encoding="utf-8"))
             self.assertEqual(len(catalog), 1)
             self.assertIn("skip duplicate", result.stdout)
+            script = (launcher / "wallpapers.js").read_text(encoding="utf-8")
+            self.assertEqual(script.count('"id":"clip"'), 1)
 
     def test_empty_directory_produces_empty_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -61,6 +67,8 @@ class WallpaperCatalogTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads((launcher / "wallpapers.json").read_text(encoding="utf-8")), [])
+            script = (launcher / "wallpapers.js").read_text(encoding="utf-8")
+            self.assertIn("window.CLEANHOME_WALLPAPERS = [];", script)
 
 
 if __name__ == "__main__":

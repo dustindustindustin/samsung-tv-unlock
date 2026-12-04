@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
+sys.path.insert(0, str(ROOT / "experimental"))
 
 
 def load_script(name):
@@ -22,7 +24,7 @@ class DeployCommandTests(unittest.TestCase):
     def test_tizen_run_uses_package_id(self):
         build = (TOOLS / "build-windows.ps1").read_text(encoding="utf-8")
         deploy = (TOOLS / "deploy-launcher.sh").read_text(encoding="utf-8")
-        install = (ROOT / "install.py").read_text(encoding="utf-8")
+        install = (ROOT / "experimental" / "install.py").read_text(encoding="utf-8")
         self.assertIn('run -p "tvunlock02"', build)
         self.assertIn('run -p "$PACKAGE_ID"', deploy)
         self.assertIn('run", "-p", PACKAGE_ID', install)
@@ -62,6 +64,14 @@ class FamilyOptInTests(unittest.TestCase):
         self.assertIn("apps/Launcher/wallpapers/*", ignore)
         self.assertIn("!apps/Launcher/wallpapers/README.md", ignore)
         self.assertIn("SamsungCertificate/", ignore)
+
+
+class InstallerLocationTests(unittest.TestCase):
+    def test_installer_is_quarantined_under_experimental(self):
+        self.assertFalse((ROOT / "install.py").exists())
+        self.assertFalse((ROOT / "installer").exists())
+        self.assertTrue((ROOT / "experimental" / "install.py").is_file())
+        self.assertTrue((ROOT / "experimental" / "installer" / "index.html").is_file())
 
 
 class SecretScanTests(unittest.TestCase):

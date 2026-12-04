@@ -34,6 +34,10 @@ $serverScript = Join-Path $Root "tools\preview_server.py"
 $launcherDir = Join-Path $Root "apps\Launcher"
 if (-not (Test-Path $serverScript)) { throw "preview_server.py not found." }
 if (-not (Test-Path $launcherDir)) { throw "apps\Launcher not found." }
+# Keep the preview catalog in sync with local wallpaper files. The packaged
+# build generates the same pair; the launcher itself never depends on fetch().
+& $Python (Join-Path $Root "tools\build-wallpaper-catalog.py") --launcher $launcherDir
+if ($LASTEXITCODE -ne 0) { throw "wallpaper catalog generation failed." }
 # Quote each path: the checkout may live under a directory with spaces, and
 # Start-Process joins an ArgumentList with spaces without quoting elements.
 $arguments = '"{0}" "{1}" {2}' -f $serverScript, $launcherDir, $Port

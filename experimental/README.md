@@ -2,9 +2,9 @@
 
 **Status: unsupported. Not part of the standalone Clean Home release.**
 
-These files were moved here during the Phase 1 hardening pass. They are kept for
-reference and future research only. They are not wired into the supported build,
-the installer, or the release package.
+These files are quarantined here. They are kept for reference and future
+research only. They are not wired into the supported build or the release
+package.
 
 Do **not** run these on a household TV or home network without a separate,
 device-specific review and an explicit recovery plan:
@@ -15,6 +15,7 @@ device-specific review and an explicit recovery plan:
 - `tools/spotify_service.py`, `tools/install-spotify-service.sh` — the bridge binds `0.0.0.0`, has no authentication, and uses wildcard CORS; the service installer also auto-starts it.
 - `tools/dump-server.py` — the collector for the launcher's old `/perf`, `/caps`, and `/dump` beacons.
 - `tools/bridge_stub.py`, `agent/`, `tools/deploy.py` — an unauthenticated remote command channel for the old TV agent.
+- `install.py`, `installer/` — the old guided installer. It shells out to `tools/deploy-launcher.sh`, so it is not Windows-ready.
 - `docs/HOME-BUTTON.md` — the unsupported Home-key/system-database procedure.
 - `docs/spotify.md`, `docs/SETUP-full.md`, `docs/findings.md`, `docs/CLEANMYSAMSUNGTV.md` — original full-scope documentation and probe notes.
 

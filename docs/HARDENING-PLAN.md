@@ -130,10 +130,11 @@ These matter because they change what is a release blocker:
 
 ### Phase 1 — Make host-side tools safe to run (P0) — **done in `hardening/standalone-offline`**
 
-**Goal:** Running `install.py`, the preview server, and any optional helper on this computer cannot execute injected commands or leak credentials.
+**Goal:** Running `experimental/install.py`, the preview server, and any optional helper on this computer cannot execute injected commands or leak credentials.
 
 #### 1A. Installer: no shell, validate inputs — done
-Files: `install.py`, `installer/installer.js`.
+Files: `experimental/install.py`, `experimental/installer/installer.js`
+(moved from the repository root; unsupported and non-Windows, per Q9/TVR-27).
 
 - [x] Removed the interpolated `bash -lc` string. `/api/install` now runs `[SDB, "connect", "<ip>:26101"]` followed by `["bash", tools/deploy-launcher.sh]` with `PROFILE` and `CLEANHOME_FAMILY_DIR` passed only through the environment.
 - [x] Capped POST bodies at 4 MB, icon payloads at 2 MB, job logs at 2,000 lines, and jobs at 900 seconds.
@@ -150,7 +151,7 @@ Files: `install.py`, `installer/installer.js`.
 - [x] Added `tests/test_install.py` covering injection strings, invalid IPs/profiles, XML escaping, and icon validation.
 - [x] Removed the Home-button step and backup wiring from `installer/installer.js`.
 
-**Acceptance:** `grep -R "bash.*-lc" install.py` returns nothing; injection tests pass; no success on failure; installer still builds/installs with valid inputs.
+**Acceptance:** `grep -R "bash.*-lc" experimental/install.py` returns nothing; injection tests pass; no success on failure; installer still builds/installs with valid inputs.
 
 #### 1B. Quarantine privileged and system-modification tooling — done
 - [x] Moved `tools/revert.py`, `tools/revert.sh`, `tools/tv_home_db.py`, `docs/HOME-BUTTON.md`, and the full-scope docs into `experimental/` with warnings.
@@ -250,7 +251,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 > **Current state (2026-12-03):** the TV is reachable at `192.168.4.32`, developer
 > mode is on, and `developerIP` is this PC. Tizen Studio 6.1, the TV packages,
 > and the `cleanhome-q70a` certificate profile are installed. A signed
-> `build/CleanHome.wgt` exists (SHA-256 `3c5568…d1ed4`), but it has **not** been
+> `build/CleanHome.wgt` exists (SHA-256 `f9d330ef…bce230`), but it has **not** been
 > installed or run on the TV.
 
 **Goal:** Evidence that the reviewed package is safe and removable, with no unexplained traffic.
@@ -268,7 +269,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - The TV may reject the restrictive CSP or the removed `<access>` element. If the app fails to start, capture the Tizen console log before weakening anything; prefer narrowing the policy over restoring `origin="*"`.
 - Bundled icons and fonts still need a redistribution review; wallpapers are now user-supplied.
 - The package hash is recorded, but two-build determinism has not been proven.
-- The installer (`install.py`) is hardened but remains a developer tool, not part of the trusted release.
+- The installer (`experimental/install.py`) is hardened but remains a developer tool, not part of the trusted release.
 
 **Acceptance / go-no-go:** no unresolved P0/P1 in the shipped scope; no unexplained launcher traffic; no privileged modifications; normal uninstall succeeds; stock behavior preserved.
 
@@ -289,7 +290,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 | Do not run | Why | Status |
 |---|---|---|
-| `python install.py` | Developer-only tool; not part of the trusted release | Hardened in Phase 1A; still not release-supported |
+| `python experimental/install.py` | Developer-only tool; not part of the trusted release | Moved to `experimental/`; hardened in Phase 1A; still not release-supported and not Windows-ready |
 | `experimental/tools/backup-tv.sh` | Copies certificates and tokens by default | Quarantined |
 | `experimental/tools/spotify_service.py`, `experimental/tools/install-spotify-service.sh` | `0.0.0.0`, no auth, wildcard CORS, auto-start | Quarantined |
 | `experimental/tools/revert.py`, `revert.sh`, `tv_home_db.py` | Live DB/vconf writes, ignored failures | Quarantined |

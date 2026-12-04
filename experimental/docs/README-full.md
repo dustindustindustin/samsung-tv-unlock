@@ -14,7 +14,7 @@
 - **Instant** switching (the launcher stays resident)
 - Optional **Spotify now-playing** card and controls
 - **Browser preview** (`tools/preview.sh`) — iterate the UI without a TV
-- **Guided installer** (`python3 install.py`) — a local wizard, no CLI flags
+- **Guided installer** (`python3 experimental/install.py`) - a local wizard, no CLI flags
 - One-command **backup** and **restore**
 
 ---
@@ -44,7 +44,7 @@ possible — see the table at the bottom.
 ~~~bash
 git clone https://github.com/DavidNgugi/samsung-tv-unlock.git
 cd samsung-tv-unlock
-python3 install.py
+python3 experimental/install.py
 ~~~
 
     It opens a local wizard at `http://127.0.0.1:8765` that finds your TV on the

@@ -4,6 +4,11 @@
 > [`IMPLEMENTATION-PLAN-2026-12-04.md`](IMPLEMENTATION-PLAN-2026-12-04.md).
 > This file remains the findings record; do not treat an item as open or closed
 > from this page alone.
+>
+> **2026-12-04 follow-up:** the Phase 7 batch closed TVR-20, TVR-22, TVR-27,
+> TVR-29, TVR-31, TVR-34, TVR-35, and TVR-36 (paths, wallpapers, icon,
+> focus, background poll, installer relocation). TVR-08/18 and TVR-21 remain
+> open or device-bound.
 
 **Reviewed:** `feature/home-replacement` @ `fa3841f` (3 commits ahead of
 `origin/feature/home-replacement`; working tree clean at review start).
