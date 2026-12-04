@@ -74,6 +74,26 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(report.allowed)
         self.assertEqual(report.routing["mechanism"], "unresolved")
 
+    def test_conditional_home_rule_is_not_the_route(self):
+        database = make_db(self.root / "conditional.db", conditional_home=True)
+        snapshot = collect(self.root, database)
+        report = preflight.build(snapshot)
+        self.assertTrue(report.allowed, report.blockers)
+        self.assertEqual(report.routing["mechanism"], "key_filter")
+        self.assertEqual(report.home_rule["appid"], "com.samsung.tv.csfs")
+        self.assertTrue(
+            any("conditional" in item for item in report.warnings)
+        )
+
+    def test_unreadable_vconf_is_a_warning_with_key_filter(self):
+        snapshot = collect(self.root, self.database, vconf_unavailable=True)
+        report = preflight.build(snapshot)
+        self.assertTrue(report.allowed, report.blockers)
+        self.assertFalse(report.device["vconf_available"])
+        self.assertTrue(
+            any("vconf could not be read" in item for item in report.warnings)
+        )
+
     def test_empty_vconf_value_is_a_blocker(self):
         snapshot = collect(self.root, self.database)
         vconf = json.loads((snapshot / "vconf.json").read_text(encoding="utf-8"))

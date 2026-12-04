@@ -24,6 +24,7 @@ def make_db(
     *,
     home_target: str = "package:com.samsung.tv.csfs",
     home_args: str | None = "entry_point:smarthub_key",
+    conditional_home: bool = False,
 ) -> Path:
     connection = sqlite3.connect(path)
     connection.executescript(
@@ -33,7 +34,9 @@ def make_db(
             key TEXT NOT NULL,
             request TEXT,
             target_selector TEXT,
-            args TEXT
+            args TEXT,
+            on_selector TEXT,
+            longpress TEXT
         );
         CREATE TABLE managed_app (
             appid TEXT NOT NULL,
@@ -47,10 +50,34 @@ def make_db(
         """
     )
     connection.execute(
-        "INSERT INTO key_filter (appid, key, request, target_selector, args) "
-        "VALUES (?, ?, ?, ?, ?)",
-        ("com.samsung.tv.csfs", "XF86Home", "launch", home_target, home_args),
+        "INSERT INTO key_filter "
+        "(appid, key, request, target_selector, args, on_selector, longpress) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            "com.samsung.tv.csfs",
+            "XF86Home",
+            "launch",
+            home_target,
+            home_args,
+            "",
+            None,
+        ),
     )
+    if conditional_home:
+        connection.execute(
+            "INSERT INTO key_filter "
+            "(appid, key, request, target_selector, args, on_selector, longpress) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "org.tizen.remote-management",
+                "XF86Home",
+                "launch",
+                "package:org.tizen.remote-management",
+                None,
+                "~with-package:org.tizen.remote-management",
+                "5300",
+            ),
+        )
     connection.execute(
         "INSERT INTO key_filter (appid, key, request, target_selector, args) "
         "VALUES (?, ?, ?, ?, ?)",
@@ -79,10 +106,12 @@ class FakeAdapter:
         firmware: str = FIRMWARE,
         vconf: dict[str, str] | None = None,
         model: str = MODEL,
+        vconf_unavailable: bool = False,
     ):
         self.database = Path(database)
         self.firmware_value = firmware
         self.model = model
+        self.vconf_unavailable = vconf_unavailable
         self.vconf = {
             "db/appfw/home_appid": "org.tizen.tv-viewer",
             "db/appfw/booting_appid_backup": "org.tizen.tv-viewer",
@@ -120,6 +149,8 @@ class FakeAdapter:
         return DUID
 
     def vconf_get(self, key: str) -> str:
+        if self.vconf_unavailable:
+            raise RuntimeError("sdb shell channel is closed")
         if key not in self.vconf:
             raise FileNotFoundError(key)
         return self.vconf[key]

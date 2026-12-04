@@ -67,7 +67,7 @@ def _home_rules(report: dict) -> list[dict]:
     rows = report.get("key_filter")
     if not isinstance(rows, list):
         raise PreflightError("baseline.json has no key_filter rows")
-    return [row for row in rows if isinstance(row, dict) and row.get("key") == guards.HOME_KEY]
+    return guards.home_rows(report)
 
 
 def build(snapshot: Path) -> PreflightReport:
@@ -90,6 +90,7 @@ def build(snapshot: Path) -> PreflightReport:
         "tizen": device.get("tizen"),
         "sdb_version": device.get("sdb_version"),
         "firmware_source": device.get("firmware_source"),
+        "vconf_status": device.get("vconf_status"),
     }
     out.vconf = {key: vconf.get(key) for key in (*REQUIRED_VCONF, *OPTIONAL_VCONF)}
 
@@ -147,20 +148,28 @@ def build(snapshot: Path) -> PreflightReport:
             "app list; install it before H3"
         )
 
+    rules = _home_rules(baseline)
+    unconditional = [row for row in rules if guards.is_unconditional_home(row)]
     try:
         stock_rule = guards.check_baseline(baseline)
     except guards.GuardError as exc:
         out.blockers.append(str(exc))
-        rules = _home_rules(baseline)
-        out.home_rule = rules[0] if len(rules) == 1 else None
+        out.home_rule = unconditional[0] if len(unconditional) == 1 else None
     else:
-        rules = _home_rules(baseline)
-        out.home_rule = rules[0]
+        out.home_rule = unconditional[0]
         if stock_rule.target_selector != f"package:{guards.STOCK_HOME_APPID}":
             out.warnings.append(
                 "the Home rule is not the stock Smart Hub target; it may already "
                 "be changed"
             )
+
+    conditional = [row for row in rules if not guards.is_unconditional_home(row)]
+    if conditional:
+        owners = ", ".join(sorted({str(row.get("appid")) for row in conditional}))
+        out.warnings.append(
+            f"{len(conditional)} conditional {guards.HOME_KEY} rule(s) also present "
+            f"({owners}); conditional rules are not the normal Home route"
+        )
 
     managed = baseline.get("managed_app")
     if not isinstance(managed, list):
@@ -190,7 +199,8 @@ def build(snapshot: Path) -> PreflightReport:
         out.routing = {
             "mechanism": "unresolved",
             "key": guards.HOME_KEY,
-            "reason": "no single XF86Home rule in the captured key_filter",
+            "reason": "no single unconditional XF86Home rule in the captured "
+            "key_filter",
             "vconf_home_appid": vconf.get("db/appfw/home_appid"),
         }
 
@@ -201,9 +211,24 @@ def build(snapshot: Path) -> PreflightReport:
             "investigate before choosing the routing mechanism"
         )
 
-    for key in REQUIRED_VCONF:
-        if not str(vconf.get(key) or "").strip():
-            out.blockers.append(f"required vconf value is empty: {key}")
+    missing_vconf = [
+        key for key in REQUIRED_VCONF if not str(vconf.get(key) or "").strip()
+    ]
+    out.device["vconf_available"] = not missing_vconf
+    vconf_unreadable = str(device.get("vconf_status") or "captured") == "unavailable"
+    if missing_vconf:
+        if vconf_unreadable and out.routing.get("mechanism") == "key_filter":
+            out.warnings.append(
+                "vconf could not be read on this firmware (the sdb shell channel "
+                "is closed); routing evidence comes from key_filter"
+            )
+            out.warnings.append(
+                "required vconf values were not captured: "
+                + ", ".join(missing_vconf)
+            )
+        else:
+            for key in missing_vconf:
+                out.blockers.append(f"required vconf value is empty: {key}")
 
     startup = str(vconf.get("db/appfw/startup_appid") or "").strip()
     out.cold_boot = {
@@ -215,8 +240,13 @@ def build(snapshot: Path) -> PreflightReport:
         "status": (
             "cold-boot key present; behaviour still needs a physical test"
             if startup
-            else "unknown: startup_appid is absent or empty; expect the stock "
-            "viewer on a wall power cycle"
+            else (
+                "unknown: vconf could not be read (shell closed); a wall power "
+                "cycle must be tested physically"
+                if vconf_unreadable
+                else "unknown: startup_appid is absent or empty; expect the stock "
+                "viewer on a wall power cycle"
+            )
         ),
     }
 

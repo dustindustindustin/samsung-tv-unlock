@@ -54,6 +54,22 @@ class ProbeTests(unittest.TestCase):
         with self.assertRaises(probe.ProbeError):
             probe.collect(adapter, self.out)
 
+    def test_unreadable_vconf_is_recorded_not_fatal(self):
+        adapter = FakeAdapter(self.database, vconf_unavailable=True)
+        manifest = probe.collect(adapter, self.out)
+        self.assertIsNone(manifest["vconf"]["db/appfw/home_appid"])
+        self.assertEqual(manifest["device"]["vconf_status"], "unavailable")
+        self.assertEqual(
+            manifest["device"]["vconf_unavailable"],
+            [
+                "db/appfw/home_appid",
+                "db/appfw/booting_appid_backup",
+                "db/first_screen/type",
+            ],
+        )
+        device = json.loads((self.out / "device.json").read_text(encoding="utf-8"))
+        self.assertEqual(device["vconf_status"], "unavailable")
+
     def test_unknown_firmware_requires_an_override(self):
         adapter = FakeAdapter(self.database, firmware="Unknown")
         with self.assertRaises(probe.ProbeError):

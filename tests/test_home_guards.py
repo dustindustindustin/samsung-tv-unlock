@@ -115,6 +115,34 @@ class BaselineTests(unittest.TestCase):
         with self.assertRaises(guards.GuardError):
             guards.check_baseline(report)
 
+    def test_allows_a_conditional_home_rule(self):
+        report = copy.deepcopy(self.report)
+        report["key_filter"].append(
+            {
+                "appid": "org.tizen.remote-management",
+                "key": guards.HOME_KEY,
+                "request": "launch",
+                "target_selector": "package:org.tizen.remote-management",
+                "args": None,
+                "on_selector": "~with-package:org.tizen.remote-management",
+                "longpress": "5300",
+            }
+        )
+        rule = guards.check_baseline(report)
+        self.assertEqual(rule.appid, guards.STOCK_HOME_APPID)
+
+    def test_rejects_two_unconditional_home_rules(self):
+        report = copy.deepcopy(self.report)
+        home = next(
+            row for row in report["key_filter"] if row.get("key") == guards.HOME_KEY
+        )
+        duplicate = copy.deepcopy(home)
+        duplicate["on_selector"] = ""
+        duplicate["longpress"] = None
+        report["key_filter"].append(duplicate)
+        with self.assertRaises(guards.GuardError):
+            guards.check_baseline(report)
+
     def test_managed_app_lookup(self):
         self.assertIsNone(guards.check_managed_app(self.report, APP))
         report = copy.deepcopy(self.report)

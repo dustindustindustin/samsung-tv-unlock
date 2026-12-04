@@ -1,6 +1,7 @@
 """Validation that must pass before the Home database is touched."""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -38,6 +39,8 @@ class HomeRule:
     target_selector: str
     args: str | None
     rowid: int | None = None
+    on_selector: str | None = None
+    longpress: str | None = None
 
 
 def check_app_id(app_id: str) -> str:
@@ -90,6 +93,35 @@ def _row(report: dict, table: str) -> list[dict]:
     return value
 
 
+def home_rows(report: dict) -> list[dict]:
+    """Every ``XF86Home`` row in a captured key_filter table."""
+    rows = report.get("key_filter")
+    if not isinstance(rows, list):
+        return []
+    return [
+        row
+        for row in rows
+        if isinstance(row, dict) and row.get("key") == HOME_KEY
+    ]
+
+
+def is_unconditional_home(row: dict) -> bool:
+    """A plain Home rule: no selector and no long-press qualifier.
+
+    Stock firmware also ships conditional Home rules, such as a long-press
+    handler scoped to one package. Those are not the normal Home route.
+    """
+    return not str(row.get("on_selector") or "").strip() and not str(
+        row.get("longpress") or ""
+    ).strip()
+
+
+def select_home_rule(report: dict) -> dict | None:
+    """Return the single unconditional Home rule, or None if ambiguous."""
+    matches = [row for row in home_rows(report) if is_unconditional_home(row)]
+    return matches[0] if len(matches) == 1 else None
+
+
 def check_baseline(report: dict) -> HomeRule:
     """Validate a captured baseline and return its stock Home rule."""
     if not isinstance(report, dict):
@@ -106,11 +138,13 @@ def check_baseline(report: dict) -> HomeRule:
 
     key_filter = _row(report, "key_filter")
     matches = [row for row in key_filter if row.get("key") == HOME_KEY]
-    if len(matches) != 1:
+    unconditional = [row for row in matches if is_unconditional_home(row)]
+    if len(unconditional) != 1:
         raise GuardError(
-            f"expected exactly one {HOME_KEY!r} row in key_filter, found {len(matches)}"
+            f"expected exactly one unconditional {HOME_KEY!r} row in key_filter, "
+            f"found {len(unconditional)} of {len(matches)} {HOME_KEY} rows"
         )
-    row = matches[0]
+    row = unconditional[0]
     if row.get("appid") != STOCK_HOME_APPID:
         raise GuardError(
             f"{HOME_KEY!r} belongs to {row.get('appid')!r}, not "
@@ -132,6 +166,8 @@ def check_baseline(report: dict) -> HomeRule:
         target_selector=target,
         args=row.get("args"),
         rowid=rowid,
+        on_selector=row.get("on_selector"),
+        longpress=row.get("longpress"),
     )
 
 
@@ -148,10 +184,13 @@ def check_managed_app(report: dict, app_id: str) -> dict | None:
 def _home_signature(report: dict):
     rows = _row(report, "key_filter")
     matches = [row for row in rows if row.get("key") == HOME_KEY]
-    if len(matches) != 1:
-        return f"{len(matches)} {HOME_KEY} rows"
-    row = matches[0]
-    return (row.get("appid"), row.get("target_selector"), row.get("args"))
+    if not matches:
+        return "no XF86Home rows"
+    fields = ("appid", "target_selector", "args", "on_selector", "longpress")
+    return sorted(
+        json.dumps({field: row.get(field) for field in fields}, sort_keys=True)
+        for row in matches
+    )
 
 
 def check_drift(captured: dict, current: dict) -> list[str]:

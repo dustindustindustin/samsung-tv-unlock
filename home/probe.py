@@ -130,8 +130,14 @@ def collect(
     _write_json(db_dir / "managed_app.json", report["managed_app"])
 
     vconf: dict[str, str | None] = {}
+    vconf_unavailable: list[str] = []
     for key in REQUIRED_VCONF:
-        value = str(adapter.vconf_get(key)).strip()
+        try:
+            value = str(adapter.vconf_get(key)).strip()
+        except Exception:
+            vconf[key] = None
+            vconf_unavailable.append(key)
+            continue
         if not value:
             raise ProbeError(f"vconf {key} is empty; refusing to continue")
         vconf[key] = value
@@ -160,6 +166,8 @@ def collect(
         "sdb_version": facts.sdb_version,
         "api_firmware": device_api.get("firmwareVersion"),
         "firmware_source": "operator" if firmware_override else "device",
+        "vconf_status": "unavailable" if vconf_unavailable else "captured",
+        "vconf_unavailable": vconf_unavailable,
         "capability": capability,
     }
     _write_json(out / "device.json", device)
@@ -176,14 +184,7 @@ def collect(
             "integrity": integrity,
             "schema_hash": report["schema_hash"],
             "sidecars": pulled_sidecars,
-            "home_rule": next(
-                (
-                    row
-                    for row in report["key_filter"]
-                    if row.get("key") == guards.HOME_KEY
-                ),
-                None,
-            ),
+            "home_rule": guards.select_home_rule(report),
         },
         "vconf": vconf,
         "files": _file_hashes(out),
