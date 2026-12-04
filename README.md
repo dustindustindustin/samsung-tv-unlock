@@ -34,7 +34,7 @@ The full-scope tooling is quarantined under
 
 | Item | State |
 |---|---|
-| Standalone launcher | Host-side review fixes landed, including the P2/P3 cleanup (paths, wallpapers, icon, focus, background poll); **still NO-GO for first TV test** until HDMI/source switching and the device checklist close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
+| Standalone launcher | Host-side review fixes landed, including the P2/P3 cleanup (paths, wallpapers, icon, focus, background poll); **still NO-GO for first TV test** until HDMI/source switching, system app IDs, and the device checklist close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
 | Signed package | `build/CleanHome.wgt` — rebuilt after the 2026-12-04 fixes; SHA-256 `f9d330efb16d28fc6eae93cab685a01453e51317199b36f6a9ff526352bce230`; still requires the device checklist and owner approval |
@@ -197,7 +197,8 @@ powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
 
 The suite covers the launcher offline scan, a headless behavior test (modal OK
 handling, dock bootstrap, reorder, Edit Home view state, cold-boot failure,
-grid clamping, key repeats), package contents, wallpapers, build/deploy
+grid clamping, key repeats, icon-path allowlisting, catalog filtering/probing,
+and Settings-only device polling), package contents, wallpapers, build/deploy
 tooling, installer hardening, and the `home/` probe/transform/preflight/backup
 tooling. The package check fails on local config, credentials, build/editor
 files, private family media, zero-byte assets, network privileges, or outbound

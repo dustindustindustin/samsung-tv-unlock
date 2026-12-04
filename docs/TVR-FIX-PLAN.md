@@ -49,7 +49,7 @@ python tools/check-package.py build/CleanHome.wgt
 | 9 | Tests & package checks — headless behavior harness with Tizen mock, filter audit over the real snapshot, grid geometry, zero-byte/SVG/XML/icon checks in `check-package.py`, `node --check` in `test-home.ps1` | TVR-23 | ✅ harness + package checks landed |
 | 10 | Docs + rebuild — README/LAUNCHER-DESIGN/DEVICE-TEST accuracy, licensing notices, new WGT SHA-256, DUID note | TVR-24, TVR-25, TVR-26 | ✅ docs, NOTICE, and hash recorded; device test still gated |
 
-Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · ⏸ blocked on owner decision
+Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified (device test still required) · ⏸ blocked on owner decision
 
 ## Finding register (all 36)
 

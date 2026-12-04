@@ -7,8 +7,10 @@
 >
 > **2026-12-04 follow-up:** the Phase 7 batch closed TVR-20, TVR-22, TVR-27,
 > TVR-29, TVR-31, TVR-34, TVR-35, and TVR-36 (paths, wallpapers, icon,
-> focus, background poll, installer relocation). TVR-08/18 and TVR-21 remain
-> open or device-bound.
+> focus, background poll, installer relocation) plus DOC-13 and the icon part
+> of T-05. Earlier phases closed the QR findings and most H/T/DOC items; see the
+> implementation plan for the remaining H-05/H-10/H-11 and device-bound work.
+> TVR-08/18 and TVR-21 remain open or device-bound.
 
 **Reviewed:** `feature/home-replacement` @ `fa3841f` (3 commits ahead of
 `origin/feature/home-replacement`; working tree clean at review start).

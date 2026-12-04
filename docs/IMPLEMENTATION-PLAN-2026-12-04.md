@@ -23,15 +23,15 @@ Only rebuild/inspect a `.wgt` when the phase is complete.
 | 1 | Portable behavior harness + new scenarios | QR-03, QR-05, test gaps | ✅ |
 | 2 | Launcher key/view/lifecycle fixes | QR-01, QR-02, QR-04…QR-13, QR-15 | ✅ |
 | 3 | Curation, grid viewport, key registration | TVR-03, TVR-04, TVR-06, TVR-30 | ✅ |
-| 4 | Build/deploy/secret-scan tooling | T-01…T-08, T-10, T-14 | ✅ (T-03/T-04/T-05/T-06/T-07/T-08/T-10/T-14) |
+| 4 | Build/deploy/secret-scan tooling | T-01…T-08, T-10, T-14, T-16 | ✅ T-01…T-08, T-10, T-14, T-16; T-11/T-12/T-15 remain experimental-only |
 | 5 | Home verification/integrity | H-01…H-09, H-12 | ✅ core; H-05 provenance note remains |
 | 6 | Documentation sync + final gate | DOC-01…DOC-15, TVR-24 | ✅ docs; WGT rebuilt |
 | 7 | Follow-up P2/P3 batch (path safety, wallpapers, icon, focus, poll, installer relocation) | TVR-20, TVR-22, TVR-27, TVR-29, TVR-31, TVR-34, TVR-35, TVR-36 | ✅ |
 
-Deferred deliberately: HDMI/source switching (TVR-08 / Q4) needs the `tvwindow`
-API and a TV, the resume/reload check (TVR-21) needs the device, and the Home
-write path (H-10/H-11) remains gated. These are documented as open rather than
-silently "fixed".
+Deferred deliberately: HDMI/source switching and system app-IDs (TVR-08/18) need
+the `tvwindow` API and a TV, the resume/reload check (TVR-21) needs the device,
+and the Home write path (H-10/H-11) remains gated. These are documented as open
+rather than silently "fixed".
 
 ## Phase 1 — test foundation
 
@@ -163,5 +163,6 @@ silently "fixed".
 | `python tools/check-package.py build/CleanHome.wgt` | clean, `f9d330ef…bce230` |
 
 Still deferred: HDMI/source switching (TVR-08/18), system app-ID verification,
-a real device test (including resume/reload, TVR-21), and the Home write path.
-The old `3c5568…d1ed4` WGT must not be installed.
+a real device test (including resume/reload, TVR-21), the H-05 baseline-provenance
+note, and the Home write path (H-10/H-11). The old `3c5568…d1ed4` WGT must not
+be installed.

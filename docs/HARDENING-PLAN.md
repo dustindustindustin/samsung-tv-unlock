@@ -42,7 +42,7 @@ Pick one and write it into this file:
 
 **Decision:** **A — Standalone only** (owner, 2026-12-02).
 
-The release artifact is the signed offline launcher plus the browser preview. The Python installer is kept only as an optional developer tool and is not part of the trusted release. Spotify, the agent/bridge, backup/restore, and Home/DB tooling are quarantined under `experimental/` and are not supported. Option B work is deferred.
+The release artifact is the signed offline launcher plus the browser preview. The Python installer is kept only as an optional developer tool under `experimental/` and is not part of the trusted release. Spotify, the agent/bridge, backup/restore, and Home/DB tooling are quarantined under `experimental/` and are not supported. Option B work is deferred.
 
 ---
 
@@ -149,7 +149,7 @@ Files: `experimental/install.py`, `experimental/installer/installer.js`
 - [x] Made `write_settings` atomic and `0o600`.
 - [x] Removed `/api/backup` from the standalone installer (returns 410).
 - [x] Added `tests/test_install.py` covering injection strings, invalid IPs/profiles, XML escaping, and icon validation.
-- [x] Removed the Home-button step and backup wiring from `installer/installer.js`.
+- [x] Removed the Home-button step and backup wiring from `experimental/installer/installer.js`.
 
 **Acceptance:** `grep -R "bash.*-lc" experimental/install.py` returns nothing; injection tests pass; no success on failure; installer still builds/installs with valid inputs.
 
@@ -192,7 +192,7 @@ File: `apps/Launcher/main.js`.
 - [x] Removed `sendPerf()`, its unconditional first-keypress call, the `/perf` beacon, and the `192.168.100.24` literals.
 - [x] Removed `reportCaps()`, `report()`, `probeSystem()`, `sampleFrames()`, `benchFocus()`, the `DIAGNOSTICS` flag, and the `bench=` URL-parameter path.
 - [x] Removed the dev-only `probeEme`, `testTone`, `sdkDiag`, `probeToast`, and the `diag` control.
-- [x] Confirmed no `sendBeacon`, `XMLHttpRequest`, `WebSocket`, remote `fetch`, or remote `new Image().src` remains. The only `fetch` is `wallpapers.json` (same origin).
+- [x] Confirmed no `sendBeacon`, `XMLHttpRequest`, `WebSocket`, remote `fetch`, or remote `new Image().src` remains. The packaged catalog is generated as `wallpapers.js`; `fetch("wallpapers.json")` is only a same-origin preview fallback.
 
 #### 2B. Remove weather, Spotify, and remote SDK
 - [x] Removed `WX_CFG`, `weatherIcon()`, `loadWeather()`, the weather markup, and the weather config.
@@ -212,17 +212,17 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] Kept `application.launch`, `application.info`, and `tv.inputdevice`; each is used by the launcher.
 
 #### 2D. Untrusted metadata and DOM safety
-- [x] Added `safeIconPath()`; `app.iconPath` is accepted only when it is a local relative path or `file://` URL. Remote/data/javascript URLs fall back to a bundled icon or initial.
+- [x] Added `safeIconPath()`; `app.iconPath` is accepted only when it is a local relative path or an absolute path under a known Tizen app root. Remote/data/javascript URLs and traversal fall back to a bundled icon or initial.
 - [x] App names/labels still use `textContent`; no TV data goes through `innerHTML`.
-- [x] Added `safeLocalAsset()` so `wallpapers.json` entries with any scheme are ignored.
-- [x] Wallpaper entries are probed by thumbnail; missing assets are dropped instead of showing broken tiles.
+- [x] Added `safeLocalAsset()` so catalog entries with any scheme, absolute path, or traversal are ignored.
+- [x] Wallpaper entries are probed by their real media file; missing assets are dropped instead of showing broken tiles.
 - [ ] Optional platform adapter around `tizen.*` for deeper mock-mode tests (deferred; preview already uses the `hasTizen()` fallback).
 
 #### 2E. Preview and mock mode
 - [x] `tools/preview_server.py` remains the only supported browser path and binds loopback.
 - [x] The preview works with no `config.js`, no Tizen APIs, and no network.
 
-**Evidence:** the standalone subset (27 tests) passes, including `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tests/test_wallpapers.py`. The full repository suite is now 107 tests after adding the `home/` tooling. The offline test scans the shipped files for beacons, remote URLs, remote scripts, and network privileges; the package test zips the real launcher payload and inspects it; the wallpaper test covers catalog generation. `node --check apps/Launcher/main.js` passes.
+**Evidence:** the standalone subset (27 tests) passes, including `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tests/test_wallpapers.py`. The full repository suite was 107 tests at this baseline (153 today; see `TVR-FIX-PLAN.md`). The offline test scans the shipped files for beacons, remote URLs, remote scripts, and network privileges; the package test zips the real launcher payload and inspects it; the wallpaper test covers catalog generation. `node --check apps/Launcher/main.js` passes.
 
 **Acceptance:** static scan of `apps/Launcher` finds no remote URL, beacon, WebSocket, dynamic script, or remote image path; the launcher starts, navigates, changes settings/wallpaper, and launches apps with the network disconnected; manifest diff shows only necessary privileges.
 
@@ -238,8 +238,8 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] Removed the `config.js` dependency entirely (NEW-09); no token or machine-specific IP is packaged.
 - [x] Added `tools/check-package.py` and `tests/test_package.py`. The check fails on `tools/`, `agent/`, `experimental/`, `.git`, `config.js`, certificate/token patterns, private family media, network privileges, and outbound URLs. Both build scripts run it automatically and print the SHA-256.
 - [ ] Compare hashes across two clean builds and record the commit/inputs. The build currently records a hash but determinism is not yet proven.
-- [x] Removed the third-party wallpaper catalog. `tools/build-wallpaper-catalog.py` generates `wallpapers.json` from the media actually present in the staged app; the source tree ships no movie/car art. Missing thumbnails are dropped, and the picker shows **Off** until you add owned files.
-- [ ] Add license/third-party notices; verify the right to redistribute every bundled icon and font (wallpapers are now user-supplied).
+- [x] Removed the third-party wallpaper catalog. `tools/build-wallpaper-catalog.py` generates `wallpapers.json` and `wallpapers.js` from the media actually present in the staged app; the source tree ships no movie/car art. Missing media is dropped, and the picker shows **Off** until you add owned files.
+- [x] Added license/third-party notices and verified the right to redistribute the bundled icons and fonts (wallpapers are user-supplied). See [`NOTICE.md`](../NOTICE.md) and owner decision Q8.
 - [x] Added `.gitattributes` (LF for scripts/source) and reviewed `.gitignore` for build output, secrets, backups, and private media.
 
 **Acceptance:** two clean builds produce the expected payload; package inspection passes; every asset has a license note; hash recorded.
@@ -304,7 +304,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 - **Installer unit tests** (`tests/test_install.py`, no network): valid/invalid IPs, profile enumeration, injection strings, oversized/invalid icon, atomic settings writes, XML escaping. **Implemented.**
 - **Launcher static test** (`tests/test_launcher_offline.py`): scans `apps/Launcher` for beacons, remote URLs, remote scripts, `sdk.scdn.co`, `192.168.`, and network privileges. **Implemented.**
-- **Launcher behavior test**: implemented as `tests/launcher_behavior_harness.js` + `tests/test_launcher_behavior.py` (real `main.js`, fake clock/DOM/Tizen, scenarios A–R). It now covers modal OK, dock bootstrap, reorder, Edit Home view state, cold-boot failure, grid clamping, and repeat-less keys.
+- **Launcher behavior test**: implemented as `tests/launcher_behavior_harness.js` + `tests/test_launcher_behavior.py` (real `main.js`, fake clock/DOM/Tizen, scenarios A–R at the time; the harness now runs A–N and R). It covers modal OK, dock bootstrap, reorder, Edit Home view state, cold-boot failure, grid clamping, repeat-less keys, icon-path safety, catalog filtering/probing, and the Settings-only device poll.
 - **Package test**: unzip the WGT and assert the contents allowlist; fail on secrets, private media, tools, or system scripts. **Phase 3.**
 - **Secret scan**: `tools/secret-scan.py`, run on every commit and on `git log -p`. **Implemented.**
 
