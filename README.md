@@ -33,7 +33,7 @@ The full-scope tooling is quarantined under
 
 | Item | State |
 |---|---|
-| Standalone launcher | Hardened; 107-test suite green; preview verified |
+| Standalone launcher | Hardened; 107-test suite green; layout preview verified; **NO-GO for first TV test** — see [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
 | Signed package | `build/CleanHome.wgt`, built **but not installed** |
@@ -152,6 +152,7 @@ not copied into Git. Use only photos you have the right to display.
 | [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) | Tizen Studio, DUID, and the Samsung certificate |
 | [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) | Standalone device checklist plus the separate Home gate |
 | [`docs/HARDENING-PLAN.md`](docs/HARDENING-PLAN.md) | Standalone release gates and the finding register |
+| [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) | Independent review: P0/P1 blockers before the first TV test |
 | [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
 | [`docs/archive/`](docs/archive/README.md) | Historical review and reference data (not current guidance) |
 
