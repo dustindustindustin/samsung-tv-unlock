@@ -2,7 +2,7 @@
 
 **Baseline commit:** `a453362f58acdf13a23e09e47ed15efc3f025dd9` (`main`, 2026-12-02)
 **Hardened branch:** `hardening/standalone-offline` @ `3cdcf1b` (2026-12-03)
-**Status:** Phases 1–3 complete; Phase 4 TV test pending; Phase 5 optional.
+**Status:** Phases 1–2 complete; Phase 3 mostly complete; Phase 4 TV test pending; Phase 5 optional.
 **Review source:** [`archive/SECURITY-REVIEW-2026-12.md`](archive/SECURITY-REVIEW-2026-12.md) (CH-01 … CH-09)
 **Purpose:** Turn the preliminary review into a verified, phased hardening effort that ends with a standalone, offline launcher that is safe to run on this computer and safe to test on the TV.
 **Rule:** No TV connection, package install, system-database write, or secret access happens without explicit owner approval. This plan starts with read-only work.
