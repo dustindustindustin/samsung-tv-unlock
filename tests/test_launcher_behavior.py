@@ -1,4 +1,4 @@
-"""Behavior tests for the launcher key handling (TVR-01 regression).
+"""Behavior tests for the launcher (TVR-01, TVR-02 regressions).
 
 Runs the Node headless harness, which executes the real apps/Launcher/main.js
 in a vm sandbox with stubbed DOM / Tizen / clock and drives remote-control
@@ -75,6 +75,13 @@ class LauncherBehaviorTests(unittest.TestCase):
         # (held-OK repeats on the main path do not clear suppressActivate); a
         # later fresh press clears the stale flag and activates dock[0] once.
         self.scenario("D")
+
+    def test_scenario_e_snapshot_fresh_install_dock(self):
+        # Fresh storage + the real TV's 43-app snapshot list: the dock must be
+        # the Q1 preferred apps that are installed plus alphabetical consumer
+        # fill — never a Browser-only stale seed. Plex is skipped (not
+        # installed on this TV).
+        self.scenario("E")
 
 
 if __name__ == "__main__":

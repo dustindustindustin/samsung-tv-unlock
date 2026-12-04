@@ -39,7 +39,7 @@ python tools/check-package.py build/CleanHome.wgt
 | # | Phase | Findings | Status |
 |---|---|---|---|
 | 1 | Modal OK path — one activation model, no activate-behind-modal | TVR-01 | ✅ fixed & verified |
-| 2 | First-run bootstrap & dock resolution — no persisted demo seed; `defaultDock()` on real list; store normalization; fresh app-list lifecycle (TVR-07/09) | TVR-02, TVR-07, TVR-09, TVR-11, TVR-16, TVR-32 | ⬜ not started |
+| 2 | First-run bootstrap & dock resolution — no persisted demo seed; `defaultDock()` on real list; store normalization; fresh app-list lifecycle (TVR-07/09) | TVR-02, TVR-07, TVR-09, TVR-11, TVR-16, TVR-32 | ✅ fixed & verified |
 | 3 | App filters — explicit KEEP/DUPLICATE maps; no generic name-prefix dedupe; curation policy + e-Manual ID fix | TVR-03, TVR-17, TVR-30 | ⬜ not started |
 | 4 | Grid viewport — clipped scroll region, clamped offsets, no overlap with clock/shelf/utilities; focus-state resets | TVR-04, TVR-15 | ⬜ not started |
 | 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | ⬜ not started |
@@ -56,21 +56,21 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
 | ID | Sev | Finding (one line) | Phase | Status |
 |---|---|---|---|---|
 | TVR-01 | P0 | OK in a modal also activates the screen behind it | 1 | ✅ fixed & verified (behavior tests A–D) |
-| TVR-02 | P0 | First-run dock seeded from demo IDs → one-tile "Browser" dock on target | 2 | ⬜ |
+| TVR-02 | P0 | First-run dock seeded from demo IDs → one-tile "Browser" dock on target | 2 | ✅ no Tizen demo adopt; stale-seed recovery in `adopt()`; snapshot scenario E |
 | TVR-03 | P1 | Apple TV, Browser, YouTube TV silently missing from All apps | 3 | ⬜ |
 | TVR-04 | P1 | All-apps grid scrolls over clock, shelf title, and utilities | 4 | ⬜ |
 | TVR-05 | P1 | Deploy scripts pass app ID to `tizen run -p` (needs package ID) | 5 | ⬜ |
 | TVR-06 | P1 | Color-key / media-key claims not backed by key registration | 6 | ⬜ |
-| TVR-07 | P1 | App-list auto-refresh hook does not exist on Tizen 6.0 TV | 2 | ⬜ |
+| TVR-07 | P1 | App-list auto-refresh hook does not exist on Tizen 6.0 TV | 2 | ✅ dead hook removed; 5-min visibility re-check; TTL documented in README |
 | TVR-08 | P1 | HDMI/source switching unproven and likely unreliable | 6 | ⬜ |
-| TVR-09 | P1 | First-run `getAppsInfo()` freeze arrives 120 ms after first paint | 2 | ⬜ |
+| TVR-09 | P1 | First-run `getAppsInfo()` freeze arrives 120 ms after first paint | 2 | ✅ "Loading apps…" state; double-rAF + 400 ms idle before first fetch |
 | TVR-10 | P1 | Unix deploy and installer auto-import private family photos | 7 | ⬜ |
-| TVR-11 | P1 | Shelf labels stale after an app-list refresh | 2 | ⬜ |
+| TVR-11 | P1 | Shelf labels stale after an app-list refresh | 2 | ✅ `showTitle` key now includes the label set (signature) |
 | TVR-12 | P2 | Clock always 24-hour, even on `en-US` TV | 8 | ⬜ |
 | TVR-13 | P2 | Empty-list "Press OK to try again" hint not wired | 8 | ⬜ |
 | TVR-14 | P2 | Toasts overlap the dock; carousel toasts every 45 s | 8 | ⬜ |
 | TVR-15 | P2 | Stale focus plate / chip / index state across render paths | 4 | ⬜ |
-| TVR-16 | P2 | `defaultDock()` fills alphabetically, not the design's list | 2 | ⬜ |
+| TVR-16 | P2 | `defaultDock()` fills alphabetically, not the design's list | 2 | ✅ Q1 preferred list (id + exact-name fallback) then alphabetical consumer fill, cap 9 |
 | TVR-17 | P2 | "All apps" is curated, no show-all escape hatch, dead toggle code | 3 | ⬜ |
 | TVR-18 | P2 | HDMI status stuck on "Checking…" after a VIDEOSOURCE error | 6 | ⬜ |
 | TVR-19 | P2 | Corrupt cached app list throws during boot | 8 | ⬜ |
@@ -86,7 +86,7 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
 | TVR-29 | P3 | `safeIconPath`/`safeLocalAsset` allow absolute paths and `..` | 8 | ⬜ |
 | TVR-30 | P3 | Curation noise; e-Manual hidden under the wrong ID | 3 | ⬜ |
 | TVR-31 | P3 | Wallpaper edge cases: thumb-only check, double `on`, no `onerror` | 8 | ⬜ |
-| TVR-32 | P3 | `adopt()` normalizes dock in memory but does not always save it | 2 | ⬜ |
+| TVR-32 | P3 | `adopt()` normalizes dock in memory but does not always save it | 2 | ✅ final SETTINGS filter resyncs `store.dock` + `saveStore()` unconditionally |
 | TVR-33 | P3 | Dead code / unused helpers and constants | 8 (end) | ⬜ |
 | TVR-34 | P3 | Weak grid focus cue; low-contrast inactive text | 8 | ⬜ |
 | TVR-35 | P3 | Background work: 10 s network poll, 15 s-late clock | 8 | ⬜ |
@@ -94,20 +94,17 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
 
 ## Open owner decisions (report §9)
 
-| # | Question | Affects | Status |
+| # | Question | Affects | Decision (2026-12-04) |
 |---|---|---|---|
-| Q1 | Default dock list + fill policy for a fresh install | Phase 2 | ⬜ ask |
-| Q2 | All-apps: show every consumer app, or stay curated (and what is the rule)? | Phase 3 | ⬜ ask |
-| Q3 | Keep color-key shortcuts / add media keys, or remove both claims? | Phase 6 | ⬜ ask |
-| Q4 | HDMI/source switching in scope? (`tvwindow` + privilege) or demote/remove? | Phase 6 | ⬜ ask |
-| Q5 | Family photos: confirm opt-in-only on every platform; drop default path? | Phase 7 | ⬜ ask (report direction is clear: explicit-only) |
-| Q6 | Clock: 24-hour only, or follow TV locale (12/24h)? | Phase 8 | ⬜ ask |
-| Q7 | Accept launcher reload on resume (`background-support="disable"`)? | Phase 8 / device test | ⬜ note for device phase |
-| Q8 | Confirm redistribution rights for brand marks + Outfit font? | Phase 10 | ⬜ ask |
-| Q9 | Keep `install.py`/`installer/`, move to `experimental/`, or drop? | Phase 5 | ⬜ ask |
-
-Decisions are asked in one batch before Phase 2; until answered, phases proceed
-on the report's suggested fix directions and assumptions are flagged here.
+| Q1 | Default dock list + fill policy for a fresh install | Phase 2 | ✅ Design-doc list first — Netflix, Prime Video, YouTube, Plex, Gallery, Spotify in that order, skipping any not installed — then auto-fill remaining slots with top consumer apps alphabetically |
+| Q2 | All-apps: show every consumer app, or stay curated (and what is the rule)? | Phase 3 | ✅ Stay curated with explicit maps: `KEEP_IDS` adds Apple TV + Browser; `DUPLICATE_IDS` keeps YouTube TV deduped against YouTube; no generic name-prefix dedupe |
+| Q3 | Keep color-key shortcuts / add media keys, or remove both claims? | Phase 6 | ✅ Remove both claims from the README (no registration backs them) |
+| Q4 | HDMI/source switching in scope? (`tvwindow` + privilege) or demote/remove? | Phase 6 | ✅ In scope now: implement with `tvwindow` API + required privilege in config.xml |
+| Q5 | Family photos: confirm opt-in-only on every platform; drop default path? | Phase 7 | ✅ Opt-in only on every platform; drop the default folder scan entirely |
+| Q6 | Clock: 24-hour only, or follow TV locale (12/24h)? | Phase 8 | ✅ Follow the TV's locale via `Intl.DateTimeFormat` |
+| Q7 | Accept launcher reload on resume (`background-support="disable"`)? | Phase 8 / device test | ✅ Acceptable for this release; verify focus/cold-start in the Phase 10 device checklist |
+| Q8 | Confirm redistribution rights for brand marks + Outfit font? | Phase 10 | ✅ Rights confirmed — ship as-is |
+| Q9 | Keep `install.py`/`installer/`, move to `experimental/`, or drop? | Phase 5 | ✅ Move to `experimental/`; supported path is build-windows.ps1 + deploy-launcher.sh |
 
 ## Progress log
 
@@ -126,3 +123,35 @@ on the report's suggested fix directions and assumptions are flagged here.
   A–D cover fresh-OK-in-picker, controls launch, family hold single-toast,
   and suppressed-hold + self-heal. Gate: 111/111 tests pass (107 static +
   4 behavior), `node --check` clean, secret-scan clean. WGT not yet rebuilt.
+
+- **2026-12-04** — Owner decisions Q1–Q9 answered in one batch (see table
+  above). Notable deltas vs the report's suggested directions: Q1 adds
+  auto-fill after the design-doc list; Q4 keeps source switching IN scope
+  for this release (tvwindow + privilege); Q6 follows TV locale rather than
+  fixed 24h. Phase 2 may begin.
+
+- **2026-12-04** — Phase 2 complete (TVR-02, TVR-07, TVR-09, TVR-11, TVR-16,
+  TVR-32). main.js: `DEMO_APPS` now carries canonical Tizen IDs;
+  `DEFAULT_IDS`/`DEFAULT_NAMES` are the six Q1 apps (Netflix, Prime Video,
+  YouTube, Plex, Gallery, Spotify); `defaultDock()` takes those installed
+  (id-match or exact-name fallback), then fills remaining slots with
+  consumer apps in alphabetical order, capped at MAX_DOCK — gear never a
+  dock tile. Cold Tizen boot no longer adopts demo apps: it shows
+  "Loading apps…", double-rAFs, then fetches after 400 ms idle (TVR-09);
+  the browser preview path keeps `adopt(DEMO_APPS)`. `adopt()` seeded branch
+  gained stale-seed recovery: if fewer than 2 pinned dock ids resolve and
+  any are unresolvable, fall back to `defaultDock()` (one-tile "Browser"
+  regression, TVR-02); the final SETTINGS filter now resyncs `store.dock`
+  and saves unconditionally (TVR-32). `showTitle` keys on the label set, so
+  shelf titles rebuild after a refresh (TVR-11). Dead
+  `addAppInfoEventListener` hook removed with an explanatory comment;
+  visibilitychange re-fetches when the cache is older than
+  VISIBLE_REFRESH_MS (5 min) (TVR-07). Harness: boot advances past the new
+  cold path, sanity expects the Q1+fill dock, scenario D launches
+  dock[0]=Netflix, and new scenario E boots fresh storage with the real
+  43-app snapshot (`snapshots/q70a-first/tv/app-list.txt`) and asserts the
+  full 9-tile dock (Plex absent from this TV is skipped). README: "App list
+  updates" section documents the 6 h cache TTL, 5-min visibility re-check,
+  and Refresh utility. Gate: harness A–E green; 112/112 tests pass
+  (107 static + 5 behavior); `node --check` clean; secret-scan clean. WGT
+  not yet rebuilt.

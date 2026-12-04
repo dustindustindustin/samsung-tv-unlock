@@ -29,12 +29,12 @@
   ];
 
   var DEMO_APPS = [
-    { id: "3201907018807", name: "Netflix", iconPath: "icons/apps/netflix.png" },
-    { id: "3201910019365", name: "Prime Video" },
-    { id: "111299001912", name: "YouTube" },
-    { id: "3201512006785", name: "Plex", iconPath: "icons/apps/plex.png" },
-    { id: "3201606009684", name: "Spotify", iconPath: "icons/apps/spotify.png" },
-    { id: "3201703007751", name: "Apple TV" },
+    { id: "org.tizen.netflix-app", name: "Netflix", iconPath: "icons/apps/netflix.png" },
+    { id: "org.tizen.primevideo", name: "Prime Video" },
+    { id: "9Ur5IzDKqV.TizenYouTube", name: "YouTube" },
+    { id: "kIciSQlYEM.plex", name: "Plex", iconPath: "icons/apps/plex.png" },
+    { id: "rJeHak5zRg.Spotify", name: "Spotify", iconPath: "icons/apps/spotify.png" },
+    { id: "com.samsung.tv.aria-video", name: "Apple TV" },
     { id: "CXNLCPYe82.dstvnow", name: "DStv Stream", iconPath: "icons/apps/dstv.png" },
     { id: "org.tizen.browser", name: "Internet", iconPath: "icons/apps/internet.png" },
     { id: "com.samsung.tv.coba.livetv", name: "LiveTV" }
@@ -42,13 +42,11 @@
 
   /* The dock the viewer asked for. Ids first, names as a fallback. */
   var DEFAULT_IDS = [
-    "9Ur5IzDKqV.TizenYouTube", "org.tizen.netflix-app", "org.tizen.primevideo",
-    "CXNLCPYe82.dstvnow", "rJeHak5zRg.Spotify", "kIciSQlYEM.plex", "org.tizen.browser",
-    "com.samsung.tv.coba.livetv"
+    "org.tizen.netflix-app", "org.tizen.primevideo", "9Ur5IzDKqV.TizenYouTube",
+    "kIciSQlYEM.plex", "com.samsung.tv.gallery", "rJeHak5zRg.Spotify"
   ];
   var DEFAULT_NAMES = [
-    "YouTube", "Netflix", "Prime Video", "DStv Stream", "Spotify", "Plex", "Internet",
-    "LiveTV"
+    "Netflix", "Prime Video", "YouTube", "Plex", "Gallery", "Spotify"
   ];
 
   var BRANDS = [
@@ -704,10 +702,11 @@
       if (hit && chosen.indexOf(hit) < 0) chosen.push(hit);
     });
 
-    // Fill any gap, then pin Settings as the last tile (the gear).
+    // Fill any remaining slots with the top consumer apps (alphabetical:
+    // apps arrive pre-sorted). The gear is not a dock tile.
     apps.forEach(function (app) {
-      if (chosen.length < MAX_DOCK - 1 && chosen.indexOf(app) < 0 &&
-          !blockedOnHome(app) && isCurated(app)) chosen.push(app);
+      if (chosen.length < MAX_DOCK && chosen.indexOf(app) < 0 &&
+          !blockedOnHome(app) && isConsumer(app)) chosen.push(app);
     });
     return chosen.slice(0, MAX_DOCK);
   }
@@ -971,8 +970,12 @@
 
   function showTitle(key, labels, index) {
     if (!el.titleStack) return;
-    if (state.titleKey !== key) {
-      state.titleKey = key;
+    // The key includes the label text so a changed set of labels (dock
+    // reorder, app list update) rebuilds the stack instead of reusing
+    // stale title items.
+    var signature = key + ":" + (labels || []).join("|");
+    if (state.titleKey !== signature) {
+      state.titleKey = signature;
       state.titleIndex = -1;
       el.titleStack.innerHTML = "";
       labels.forEach(function (label) {
@@ -1543,6 +1546,10 @@
 
   var APPS_CACHE = "cleanhome.apps.v1";
   var CACHE_MAX_AGE = 6 * 60 * 60 * 1000;
+  // How soon a background->foreground return re-checks the app list. This is
+  // deliberately much shorter than the cache TTL: an install/uninstall while
+  // the launcher was hidden should be visible on the next focus.
+  var VISIBLE_REFRESH_MS = 5 * 60 * 1000;
 
   function readAppsCache() {
     try {
@@ -1581,6 +1588,13 @@
 
     if (store.seeded && store.dockOrder) {
       state.dock = resolveDock(apps, store.dock);
+      // Stale-seed recovery: a first-run seed can pin ids the real list
+      // cannot resolve (e.g. demo apps adopted before the TV responded). If
+      // almost nothing resolved and any pinned id is gone, fall back to the
+      // default dock. An intentional minimal dock of installed apps (every
+      // id resolvable) is never touched.
+      var stale = (store.dock || []).some(function (id) { return !findById(apps, id); });
+      if (state.dock.length < 2 && stale) state.dock = defaultDock(apps);
       if (!store.liveTvInDock) {
         var live = findById(apps, "com.samsung.tv.coba.livetv");
         var gear = findById(apps, SETTINGS_APP);
@@ -1602,6 +1616,7 @@
 
     state.dock = state.dock.filter(function (a) { return a.id !== SETTINGS_APP; });
     store.dock = state.dock.map(function (a) { return a.id; });
+    saveStore();
 
     el.empty.hidden = apps.length > 0;
     if (!apps.length) el.emptyText.textContent = "The TV returned an empty app list.";
@@ -1646,10 +1661,17 @@
       return;
     }
 
-    // Keep the launcher interactive immediately on a cold install. The TV's
+    // Cold install on the TV: never seed the dock from demo apps — their ids
+    // would be persisted and only partially resolve against the real list.
+    // Show a loading state, let the first frames paint, then fetch; the TV's
     // app enumeration is slow and can monopolize the UI thread for seconds.
-    adopt(DEMO_APPS.slice());
-    setTimeout(fetchApps, 120);
+    el.empty.hidden = false;
+    el.emptyText.textContent = "Loading apps…";
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        setTimeout(fetchApps, 400);
+      });
+    });
   }
 
   window.addEventListener("load", function () {
@@ -1664,21 +1686,13 @@
     setTimeout(loadWallpaperCatalog, 0);
     setTimeout(readNetwork, 250);
     setInterval(readNetwork, 10000);
-    try {
-      if (window.tizen && tizen.application && tizen.application.addAppInfoEventListener) {
-        tizen.application.addAppInfoEventListener(function (info) {
-          var t = info && info.eventType;
-          if (t === "appinstalled" || t === "appupdated" || t === "appuninstalled" ||
-              t === "appenabled" || t === "appdisabled") {
-            setTimeout(fetchApps, 1500);
-          }
-        });
-      }
-    } catch (e) { /* not available on this profile */ }
+    // tizen.application.addAppInfoEventListener is not available on this TV's
+    // profile (it throws), so installs/uninstalls are picked up by the
+    // visibilitychange re-check and the explicit Refresh control instead.
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState !== "visible") return;
       var c = readAppsCache();
-      if (c && Date.now() - c.t > CACHE_MAX_AGE) setTimeout(fetchApps, 1500);
+      if (c && Date.now() - c.t > VISIBLE_REFRESH_MS) setTimeout(fetchApps, 1500);
       if (el.wallpaper && el.wallpaper.classList.contains("on")) {
         el.wallpaper.play().catch(function () {});
       }

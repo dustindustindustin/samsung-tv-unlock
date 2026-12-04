@@ -1,4 +1,5 @@
-/* Headless behavior harness for apps/Launcher/main.js — TVR-01 regression.
+/* Headless behavior harness for apps/Launcher/main.js — TVR-01 / TVR-02
+ * regressions.
  *
  * Runs the real main.js in a vm sandbox with stubbed DOM / Tizen / clock and
  * drives remote-control key sequences (Tizen keyCodes: 13 OK, 38 up, 39 right,
@@ -8,7 +9,7 @@
  *
  * Run:  node tests/launcher_behavior_harness.js
  * Prints exactly one line of JSON to stdout:
- *   { ok, scenarios: { A|B|C|D: { ok, failures } } }
+ *   { ok, scenarios: { A|B|C|D|E: { ok, failures } } }
  */
 "use strict";
 
@@ -18,11 +19,9 @@ const vm = require("vm");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "apps", "Launcher", "main.js"), "utf8");
 
-/* The 8 apps the TV reports for this install (ids from DEFAULT_IDS). All pass
- * isConsumer(). Note: on a cold boot the DEMO_APPS adopt seeds the store dock
- * first, so the rendered dock is the intersection of those seeded ids with
- * this list — [DStv Stream, Internet, TV], i.e. dock[0] is DStv Stream, not
- * YouTube (see sanity()). */
+/* The 8 apps the TV reports for this install. All pass isConsumer(). On a
+ * cold Tizen boot there is no demo adopt: the first adopt is this list, so
+ * the dock is defaultDock(fixture) — see sanity() for the expectation. */
 const FIXTURE_APPS = [
   { id: "9Ur5IzDKqV.TizenYouTube", name: "YouTube" },
   { id: "org.tizen.netflix-app", name: "Netflix" },
@@ -165,11 +164,11 @@ function makeStorage() {
   };
 }
 
-function makeTizen(log) {
+function makeTizen(log, apps) {
   return {
     application: {
       launch(id, ok, err) { log.push({ api: "launch", id }); }, // recorded; callbacks never invoked
-      getAppsInfo(ok, err) { ok(FIXTURE_APPS.map(a => Object.assign({}, a))); },
+      getAppsInfo(ok, err) { ok((apps || FIXTURE_APPS).map(a => Object.assign({}, a))); },
       addAppInfoEventListener() {},
       removeAppInfoEventListener() {}
     },
@@ -198,7 +197,8 @@ const IDS = ["stage", "wallpaper", "wallpaper-dim", "wallpaper-still", "wallpape
   "eyebrow-stack", "title-stack", "sub-stack", "dock", "dock-plate", "grid-plate",
   "rail", "grid", "empty", "empty-text", "toast", "wallpicker", "wallgrid", "glow", "greeting"];
 
-function boot() {
+function boot(options) {
+  options = options || {};
   const clock = makeClock();
   const log = [];            // tizen call log
   const toastWrites = [];    // every textContent write to #toast
@@ -233,7 +233,7 @@ function boot() {
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame
   };
-  windowStub.tizen = makeTizen(log);
+  windowStub.tizen = makeTizen(log, options.tizenApps);
 
   const docListeners = {};
   const documentStub = {
@@ -269,7 +269,7 @@ function boot() {
 
   vm.runInContext(SRC, vm.createContext(sandbox), { filename: "main.js" });
   (winListeners.load || []).forEach(fn => fn({ type: "load" }));
-  clock.advance(300); // catalog(0) + cold fetchApps(120) + first readNetwork(250)
+  clock.advance(500); // catalog(0) + double-rAF(16+16) + cold fetch idle(400) + readNetwork(250)
 
   return {
     clock, log, toastWrites, storage, byId, document: documentStub, window: windowStub,
@@ -300,17 +300,17 @@ function tileNames(root) {
 }
 
 function sanity(env, assert) {
-  // Cold boot with hasTizen(): loadApps first adopts DEMO_APPS, which seeds the
-  // store dock from demo ids; the 120ms fetchApps then adopts the TV's real
-  // list, but the store is no longer cold, so state.dock keeps only the seeded
-  // ids that exist on this TV. Rendered dock = [DStv Stream, Internet, TV]
-  // (LiveTV's labelFor is "TV"); grid = the 7 curated fixture apps (Internet
-  // is not curated). Phase 2 changes how demo data seeds the store — update
-  // these expectations at that time.
+  // Cold boot with hasTizen(): no demo adopt — the TV list arrives after a
+  // double-rAF + 400ms idle delay, and that first adopt is cold, so the dock
+  // is defaultDock(fixture): the Q1 preferred apps that are installed
+  // (Gallery absent from the fixture) plus alphabetical consumer fill:
+  // [Netflix, Prime Video, YouTube, Plex, Spotify, DStv Stream, Internet, TV]
+  // (LiveTV's labelFor is "TV"). Grid = the 7 curated fixture apps (Internet
+  // is not curated).
   assert(env.storage.getItem("cleanhome.apps.v1") !== null,
     "boot: apps cache should be written by fetchApps");
   const dockNames = tileNames(env.byId.get("dock"));
-  assert(dockNames.join(",") === "DStv Stream,Internet,TV",
+  assert(dockNames.join(",") === "Netflix,Prime Video,YouTube,Plex,Spotify,DStv Stream,Internet,TV",
     "boot: unexpected dock tiles [" + dockNames.join(", ") + "]");
   const gridNames = tileNames(env.byId.get("grid"));
   assert(gridNames.length === 7,
@@ -320,6 +320,30 @@ function sanity(env, assert) {
 }
 
 const flush = () => new Promise(r => setImmediate(r));
+
+/* The real TV's app list (fresh-install snapshot). Each app is a block of
+ * `----field=value-----` lines; the tizen id line sits 5 lines below the
+ * app_title line. */
+const SNAPSHOT_FILE = path.join(__dirname, "..", "snapshots", "q70a-first", "tv", "app-list.txt");
+function snapshotField(line, name) {
+  if (!new RegExp("^-+\\s*" + name + "\\s*=").test(line)) return null;
+  return line.slice(line.indexOf("=") + 1).replace(/-+$/, "").trim();
+}
+function parseSnapshotApps() {
+  const lines = fs.readFileSync(SNAPSHOT_FILE, "utf8").split(/\r?\n/);
+  const apps = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^-*\s*app_tizen_id\s*=/.test(lines[i])) continue;
+    let name = null;
+    for (let j = Math.max(0, i - 5); j < i; j++) {
+      name = snapshotField(lines[j], "app_title");
+      if (name !== null) break;
+    }
+    apps.push({ id: snapshotField(lines[i], "app_tizen_id"), name: name || "?" });
+  }
+  return apps;
+}
+const SNAPSHOT_APPS = parseSnapshotApps();
 
 /* ------------------------------------------------------------ scenarios */
 function scenarioA(env, assert) {
@@ -397,19 +421,37 @@ function scenarioD(env, assert) {
   env.press(13, false); // modal close; its keyup is DROPPED (flag stuck true)
   env.clock.advance(340);
   assert(el.get("wallpicker").hidden === true, "D: picker hidden again");
-  env.press(40); env.release(40); // utils -> dock (idx 0 = DStv Stream)
+  env.press(40); env.release(40); // utils -> dock (idx 0 = Netflix)
   env.press(13); env.release(13); // fresh press clears the stale flag; keyup activates
   const ls = launches();
-  assert(ls.length === 1 && ls[0].id === "CXNLCPYe82.dstvnow",
+  assert(ls.length === 1 && ls[0].id === "org.tizen.netflix-app",
     "D: self-heal should launch dock[0] exactly once, got " + JSON.stringify(ls));
 }
 
+/* Fresh install on the real TV's 43-app list — the report's one-tile-dock
+ * regression (TVR-02). The dock must come out as the Q1 preferred apps that
+ * are installed plus alphabetical consumer fill, never a Browser-only seed.
+ * Plex is not installed on this TV and must be skipped. */
+function scenarioE(env, assert) {
+  const dockNames = tileNames(env.byId.get("dock"));
+  assert(dockNames.join(",") ===
+      "Netflix,Prime Video,YouTube,Gallery,Spotify - Music and Podcasts," +
+      "AMC,AMC+,Angel Studios,Apple TV",
+    "E: unexpected snapshot dock tiles [" + dockNames.join(", ") + "]");
+  const store = JSON.parse(env.storage.getItem("cleanhome.v2") || "{}");
+  assert(Array.isArray(store.dock) && store.dock[0] === "org.tizen.netflix-app",
+    "E: persisted dock should start with Netflix, got " + JSON.stringify(store.dock));
+  assert((store.dock || []).indexOf("kIciSQlYEM.plex") < 0,
+    "E: Plex is not installed on this TV and must not be in the dock");
+}
+
 /* --------------------------------------------------------------- runner */
-async function runScenario(name, drive) {
+async function runScenario(name, drive, options) {
+  options = options || {};
   const failures = [];
   const assert = (cond, msg) => { if (!cond) failures.push(msg); };
-  const env = boot();
-  sanity(env, assert);
+  const env = boot(options);
+  if (!options.skipSanity) sanity(env, assert); // E boots the snapshot list instead
   await flush(); // let the rejected wallpapers.json fetch settle
   drive(env, assert);
   await flush();
@@ -417,11 +459,12 @@ async function runScenario(name, drive) {
 }
 
 async function main() {
-  const scenarios = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD };
+  const scenarios = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE };
+  const options = { E: { tizenApps: SNAPSHOT_APPS, skipSanity: true } };
   const results = {};
   for (const name of Object.keys(scenarios)) {
     try {
-      results[name] = await runScenario(name, scenarios[name]);
+      results[name] = await runScenario(name, scenarios[name], options[name]);
     } catch (e) {
       results[name] = { ok: false, failures: [String((e && e.stack) || e)] };
     }

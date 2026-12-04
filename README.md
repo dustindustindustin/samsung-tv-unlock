@@ -142,6 +142,18 @@ not copied into Git. Use only photos you have the right to display.
 - **Reorder:** hold **OK** on a dock tile → Left/Right moves it → **OK** locks,
   **Back** cancels.
 
+### App list updates
+
+The launcher caches the TV's installed-app list for **6 hours** (stored under
+`cleanhome.apps.v1`). A cold boot shows "Loading apps…" until the first fetch
+completes — on this TV that can take a few seconds. The list refreshes when:
+
+- the launcher becomes visible again and the cache is older than 5 minutes, or
+- you press **OK** on the **Refresh** utility (a toast confirms the re-fetch).
+
+A newly installed app appears after one of those updates; an uninstalled app
+stays out until then.
+
 ## Documentation
 
 | Document | Purpose |
