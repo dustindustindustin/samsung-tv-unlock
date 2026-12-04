@@ -33,8 +33,15 @@ pointing at nothing.
   (and any sidecars).
 - The second copy on a different device.
 - The recorded stock database SHA-256.
-- The original vconf values from `vconf.json`.
+- The original vconf values from `vconf.json` — or the note that vconf was
+  unreadable (`null`), which means do **not** guess or rewrite it.
 - `docs/RECOVERY.md` for the full failure matrix.
+
+## If the write path is unproven
+
+On this firmware the sdb shell is allowlisted and the AU8000 `appinstall`
+transport does not run. Do not improvise a new privilege path while the TV is in
+a bad state. Restore what you can, then stop and record exactly what failed.
 
 ## Verify a bundle before trusting it
 
@@ -58,8 +65,9 @@ Stop and restore the stock state if:
 
 - the Home rule is missing or duplicated;
 - the schema differs from the captured baseline;
-- a required vconf value is empty;
+- a required vconf value is empty or unavailable when the apply needs it;
 - the database fails `PRAGMA integrity_check`;
+- the write path cannot be proven;
 - the TV boot-loops;
 - `sdb` becomes unreachable.
 

@@ -6,12 +6,21 @@ what is recoverable, what is not, and the order that keeps the TV usable.
 Print [`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before the change; it is the
 one-page version for use at the TV.
 
+**Current state (2026-12-03):** a byte-exact stock capture exists at
+`snapshots/q70a-first`, and two verified bundles exist
+(`%USERPROFILE%\Backups\cleanhome\q70a-first-a` and
+`E:\cleanhome-backups\q70a-first-b`). The DB SHA-256 is
+`5a5fdb1c270243733010da9b209fde1e170b080bb97141d106c67ff0be42ec44`.
+No write to `/opt/dbspace` has been attempted, and the transport that would do it
+is **unproven** — the AU8000 shell-based method is closed on this firmware. Do not
+start a restore until a harmless write and the no-op drill have passed.
+
 ## The two tiers
 
 | Tier | Change | Undo |
 |---|---|---|
 | 0 | Install / launch / uninstall the launcher | `tizen uninstall -p tvunlock02` |
-| 2 | Home routing in `.app-context.db`; wake keys in vconf | Restore the captured DB / exact vconf values, **then** uninstall |
+| 2 | Home routing in `.app-context.db`; wake keys in vconf | Restore the captured DB (and exact vconf values only if they were changed), **then** uninstall |
 
 Tier 0 is routine. Tier 2 is the risky one. Do not start Tier 2 without a
 verified baseline and a restore path that has actually been tested.
@@ -36,13 +45,18 @@ verified baseline and a restore path that has actually been tested.
    gitignored.
    ```powershell
    python -m home backup --snapshot snapshots\<stamp> --out "%USERPROFILE%\Backups\cleanhome\<stamp>-a"
-   python -m home backup --snapshot snapshots\<stamp> --out E:\cleanhome\<stamp>-b
+   python -m home backup --snapshot snapshots\<stamp> --out E:\cleanhome-backups\<stamp>-b
    python -m home check-backup --backup "%USERPROFILE%\Backups\cleanhome\<stamp>-a"
    ```
 4. Record the SHA-256 of the database and the `SHA256SUMS` file.
 5. **Restore drill:** push the unchanged stock DB back through the same
    transport, power-cycle, and verify that the TV boots and Samsung Home still
    works. If this cannot be done, do not proceed.
+
+First prove the transport itself with a harmless write (create a test file and
+delete it) while the owner is present. On `T-NKM2AKUC` the shell-based UID-901
+method is closed, so the write path is the open question. If a harmless write
+fails, stop: H3 is not possible on this firmware without a new transport.
 
 A backup you have not restored is a hypothesis, not a backup.
 
@@ -61,8 +75,10 @@ A backup you have not restored is a hypothesis, not a backup.
 1. Restore the Home routing:
    - surgical: put the original `key_filter` row back and remove the
      `managed_app` row we added; or
-   - full-file: push the captured stock DB.
-2. Restore the original vconf values.
+   - full-file: push the captured stock DB and its sidecars.
+2. Restore the original vconf values **only if H4 changed them**. H4 has not
+   run, and vconf is unreadable on this firmware, so there is nothing to restore
+   yet. Do not guess values.
 3. Power-cycle at the wall (not standby).
 4. Press Home from an app and from a TV input; both must reach Samsung Smart Hub.
 5. Only then uninstall the launcher:

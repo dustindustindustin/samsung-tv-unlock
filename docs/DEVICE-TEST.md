@@ -4,7 +4,7 @@ This checklist is for the **standalone offline edition** only. It installs a
 normal Tizen developer app and does not change the Home button, boot settings,
 vconf, or any system database. The stock Samsung interface stays in place.
 
-Do **not** run anything under [`experimental/`](experimental/README.md) on a
+Do **not** run anything under [`experimental/`](../experimental/README.md) on a
 household TV.
 
 ## 1. Prerequisites
@@ -15,13 +15,16 @@ household TV.
 - Developer Mode enabled on the TV:
   **Apps → App Settings** (enter `12345`) → **Developer Mode** on → set
   **Host PC IP** to this computer → restart the TV.
-- The TV's LAN IP (for example `192.168.1.20`).
+- The TV's LAN IP (for example `192.168.4.32`).
 - The TV and this computer on the same network.
+
+Known working values for the household TV: **`192.168.4.32`**, profile
+**`cleanhome-q70a`**, package id **`tvunlock02`**.
 
 ## 2. Build only (no TV contact)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert
+powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile cleanhome-q70a
 ```
 
 Expected:
@@ -42,7 +45,7 @@ commit:
 Only after reviewing the package output:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert -Install -TvIp 192.168.1.20
+powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile cleanhome-q70a -Install -TvIp 192.168.4.32
 ```
 
 Expected: `sdb connect` succeeds, `tizen install` reports success, and Clean
@@ -81,7 +84,7 @@ unexpected requests:
 ## 6. Uninstall / rollback
 
 ```bash
-tizen uninstall -p tvunlock02.Launcher
+tizen uninstall -p tvunlock02
 ```
 
 Then confirm the stock UI and Home key still work. No restore step is needed
@@ -108,6 +111,11 @@ Tier-2 change with its own backup and recovery gate. Read
 [`RECOVERY.md`](RECOVERY.md) first, and print
 [`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before touching the TV.
 
+Already completed for this TV (2026-12-03): read-only capture, `GO` preflight,
+two verified recovery bundles, and a dry-run candidate. The write path is still
+unproven; the sdb shell is allowlisted, so the AU8000 `appinstall` transport is
+unavailable.
+
 ### Read-only probe
 
 - [ ] TV model and firmware match `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0`.
@@ -129,6 +137,8 @@ Tier-2 change with its own backup and recovery gate. Read
 - [ ] `python -m home backup` has produced two bundles in different locations.
 - [ ] `python -m home check-backup` prints `backup: clean` for each.
 - [ ] The stock DB and any sidecars are in the bundle with matching hashes.
+- [ ] **The write path is proven:** a harmless test file was pushed into
+      `/opt/dbspace`, confirmed, and removed. Stop if this fails.
 - [ ] The **unchanged** stock DB has been pushed back and the TV power-cycled.
 - [ ] The TV boots and Samsung Home still opens after that no-op restore.
 - [ ] If any of the above fails, stop. Do not apply the candidate.
@@ -146,6 +156,8 @@ Tier-2 change with its own backup and recovery gate. Read
 
 ### Stop conditions
 
-Stop immediately if the Home rule is missing or duplicated, the schema differs,
-a required vconf value is empty, the DB fails `integrity_check`, the TV
-boot-loops, or `sdb` becomes unreachable. Do not factory-reset as a first move.
+Stop immediately if the Home rule is missing, there is not exactly one
+unconditional rule, the schema differs, a required vconf value is empty or
+unreadable when the apply path needs it, the DB fails `integrity_check`, the
+write path cannot be proven, the TV boot-loops, or `sdb` becomes unreachable. Do
+not factory-reset as a first move.
