@@ -99,6 +99,49 @@ class TransformTests(unittest.TestCase):
         diff = json.loads(json.dumps(result.as_dict()))
         self.assertEqual(diff["key_filter"]["after"]["target_selector"], f"package:{APP}")
 
+    def test_applies_with_a_conditional_home_rule(self):
+        connection = sqlite3.connect(self.source)
+        connection.execute("ALTER TABLE key_filter ADD COLUMN on_selector TEXT")
+        connection.execute("ALTER TABLE key_filter ADD COLUMN longpress TEXT")
+        connection.execute(
+            "INSERT INTO key_filter "
+            "(appid, key, request, target_selector, args, on_selector, longpress) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "org.tizen.remote-management",
+                "XF86Home",
+                "launch",
+                "package:org.tizen.remote-management",
+                None,
+                "~with-package:org.tizen.remote-management",
+                "5300",
+            ),
+        )
+        connection.commit()
+        connection.close()
+        self.baseline = make_baseline(self.source)
+
+        result = transform.transform(self.source, self.output(), self.baseline)
+        self.assertTrue(result.applied)
+
+        with schema.open_readonly(self.output()) as connection:
+            rows = schema.table_rows(connection, "key_filter")
+        rules = [row for row in rows if row["key"] == "XF86Home"]
+        self.assertEqual(len(rules), 2)
+        normal = [row for row in rules if not row["on_selector"]][0]
+        conditional = [row for row in rules if row["on_selector"]][0]
+        self.assertEqual(normal["target_selector"], f"package:{APP}")
+        self.assertEqual(
+            conditional["target_selector"], "package:org.tizen.remote-management"
+        )
+
+    def test_ignores_an_inactive_journal_on_the_copy(self):
+        sidecar = Path(str(self.source) + "-journal")
+        sidecar.write_bytes(b"\x00" * 512)
+        result = transform.transform(self.source, self.output(), self.baseline)
+        self.assertTrue(result.applied)
+        self.assertTrue(sidecar.exists(), "the source capture must not be modified")
+
     def test_is_idempotent(self):
         first = transform.transform(self.source, self.output(), self.baseline)
         second = transform.transform(self.output(), self.root / "second.db", self.baseline)

@@ -55,13 +55,17 @@ def _same(left, right) -> bool:
     return (left or "") == (right or "")
 
 
-def _reject_sidecars(path: Path) -> None:
+def _clear_sidecars(path: Path) -> None:
+    """Remove inactive sidecars from the normalized *copy* only.
+
+    SQLite consumes a hot journal/WAL when the copy is opened. A sidecar that
+    still exists afterwards is inactive (or already checkpointed), so deleting
+    it from the private copy is safe. The source capture is never touched.
+    """
     for suffix in SIDECARS:
         sidecar = Path(str(path) + suffix)
         if sidecar.exists():
-            raise TransformError(
-                f"{sidecar.name} is still present after normalization"
-            )
+            sidecar.unlink()
 
 
 def _normalize_source(source: Path, workdir: Path) -> Path:
@@ -92,7 +96,9 @@ def _normalize_source(source: Path, workdir: Path) -> Path:
     finally:
         connection.close()
 
-    _reject_sidecars(normalized)
+    _clear_sidecars(normalized)
+    with schema.open_readonly(normalized) as connection:
+        schema.integrity_check(connection)
     return normalized
 
 
@@ -118,11 +124,13 @@ def _require_schema(connection: sqlite3.Connection) -> None:
 
 def _find_rule(rows: list[dict]) -> dict:
     matches = [row for row in rows if row.get("key") == guards.HOME_KEY]
-    if len(matches) != 1:
+    unconditional = [row for row in matches if guards.is_unconditional_home(row)]
+    if len(unconditional) != 1:
         raise TransformError(
-            f"expected exactly one {guards.HOME_KEY!r} row, found {len(matches)}"
+            f"expected exactly one unconditional {guards.HOME_KEY!r} row, "
+            f"found {len(unconditional)} of {len(matches)}"
         )
-    return matches[0]
+    return unconditional[0]
 
 
 def _rows_by_rowid(rows: list[dict]) -> dict[int, dict]:
@@ -293,7 +301,7 @@ def transform(
                     after = schema.logical_snapshot(connection)
                 finally:
                     connection.close()
-                _reject_sidecars(candidate)
+                _clear_sidecars(candidate)
 
             _verify_key_filter(
                 before["key_filter"],
