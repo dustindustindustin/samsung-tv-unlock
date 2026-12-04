@@ -2,7 +2,7 @@
 
 > **Archived 2026-12-03.** This is the December 2 preliminary review against
 > upstream. It is kept for provenance. Current release gates and verified
-> status live in [`../HARDENING-PLAN.md`](../HARDENING-PLAN.md); do not treat
+> status live in [`HARDENING-PLAN.md`](HARDENING-PLAN.md); do not treat
 > this file as current guidance.
 
 **Review date:** December 2, 2026  

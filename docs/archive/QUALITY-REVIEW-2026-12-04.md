@@ -1,7 +1,7 @@
 # Quality review — 2026-12-04
 
 > **Resolution status:** the implementation work is tracked in
-> [`IMPLEMENTATION-PLAN-2026-12-04.md`](IMPLEMENTATION-PLAN-2026-12-04.md).
+> [`IMPLEMENTATION-PLAN-2026-12-04.md`](../IMPLEMENTATION-PLAN-2026-12-04.md).
 > This file remains the findings record; do not treat an item as open or closed
 > from this page alone.
 >
@@ -119,7 +119,7 @@ Two tooling findings were reproduced outside the harness:
 
 Severity: **P0** release-blocking · **P1** high · **P2** medium · **P3** polish.
 `QR-*` IDs are this review's; the canonical 36-finding register remains
-[`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md).
+[`TVR-FIX-PLAN.md`](../TVR-FIX-PLAN.md).
 
 ### QR-01 (P1) — The dock can contain apps the user cannot remove
 
@@ -418,7 +418,7 @@ an error state), or make the loading state a real focusable screen.
 ## 4. Findings carried over from the TVR register
 
 These are not new; they remain open and are the reason the release is still
-NO-GO. The canonical list is [`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md).
+NO-GO. The canonical list is [`TVR-FIX-PLAN.md`](../TVR-FIX-PLAN.md).
 
 | ID | Sev | Finding | Still relevant to the recent work |
 |---|---|---|---|

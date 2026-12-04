@@ -1,7 +1,7 @@
 # TVR Fix Plan & Progress Tracker
 
 Phased plan to review and fix all 36 findings from
-[`TV-READINESS-REVIEW-2026-12-03.md`](TV-READINESS-REVIEW-2026-12-03.md).
+[`TV-READINESS-REVIEW-2026-12-03.md`](archive/TV-READINESS-REVIEW-2026-12-03.md).
 Phase order follows the report's §8 "Recommended fix order". This file is
 updated as each phase lands; the progress log at the bottom is append-only.
 

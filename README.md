@@ -173,13 +173,10 @@ stays out until then.
 | [`docs/EMERGENCY-CARD.md`](docs/EMERGENCY-CARD.md) | One printable page for use at the TV |
 | [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) | Tizen Studio, DUID, and the Samsung certificate |
 | [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) | Standalone device checklist plus the separate Home gate |
-| [`docs/HARDENING-PLAN.md`](docs/HARDENING-PLAN.md) | Standalone release gates and the finding register |
-| [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) | Independent review: P0/P1 blockers before the first TV test |
-| [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) | Fix tracker for that review: phase status and per-finding progress |
-| [`docs/QUALITY-REVIEW-2026-12-04.md`](docs/QUALITY-REVIEW-2026-12-04.md) | Independent quality review of the Phase 1–2 changes (new findings, test gaps) |
-| [`docs/IMPLEMENTATION-PLAN-2026-12-04.md`](docs/IMPLEMENTATION-PLAN-2026-12-04.md) | Phased plan and resolution status for that review |
+| [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) | Canonical fix tracker: current phase/finding status and remaining blockers |
+| [`docs/IMPLEMENTATION-PLAN-2026-12-04.md`](docs/IMPLEMENTATION-PLAN-2026-12-04.md) | 2026-12-04 resolution plan, final host gate, and deferred items |
 | [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
-| [`docs/archive/`](docs/archive/README.md) | Historical review and reference data (not current guidance) |
+| [`docs/archive/`](docs/archive/README.md) | Historical reviews, the frozen hardening register, and reference data (not current guidance) |
 
 ## Verification
 

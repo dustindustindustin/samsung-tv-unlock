@@ -2,8 +2,8 @@
 
 > **Historical point-in-time review.** Findings and hashes below describe the
 > 2026-12-03 checkout and artifact. Current status lives in
-> [`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md) and
-> [`IMPLEMENTATION-PLAN-2026-12-04.md`](IMPLEMENTATION-PLAN-2026-12-04.md).
+> [`TVR-FIX-PLAN.md`](../TVR-FIX-PLAN.md) and
+> [`IMPLEMENTATION-PLAN-2026-12-04.md`](../IMPLEMENTATION-PLAN-2026-12-04.md).
 
 **Review date:** 2026-12-03  
 **Reviewed commit:** `8b260c8` (`main`, clean working tree)  

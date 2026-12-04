@@ -2,20 +2,20 @@
 
 > **Historical baseline record.** This plan records the 2026-12-02/03 hardening
 > pass and its original evidence. Current status lives in
-> [`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md),
+> [`TVR-FIX-PLAN.md`](../TVR-FIX-PLAN.md),
 > [`QUALITY-REVIEW-2026-12-04.md`](QUALITY-REVIEW-2026-12-04.md), and
-> [`IMPLEMENTATION-PLAN-2026-12-04.md`](IMPLEMENTATION-PLAN-2026-12-04.md).
+> [`IMPLEMENTATION-PLAN-2026-12-04.md`](../IMPLEMENTATION-PLAN-2026-12-04.md).
 > Items below marked “Confirmed” are baseline findings, not live blockers.
 
 **Baseline commit:** `a453362f58acdf13a23e09e47ed15efc3f025dd9` (`main`, 2026-12-02)
 **Hardened branch:** `hardening/standalone-offline` @ `3cdcf1b` (2026-12-03)
 **Status:** Phases 1–2 complete; Phase 3 mostly complete; Phase 4 TV test pending; Phase 5 optional.
-**Review source:** [`archive/SECURITY-REVIEW-2026-12.md`](archive/SECURITY-REVIEW-2026-12.md) (CH-01 … CH-09)
+**Review source:** [`SECURITY-REVIEW-2026-12.md`](SECURITY-REVIEW-2026-12.md) (CH-01 … CH-09)
 **Purpose:** Turn the preliminary review into a verified, phased hardening effort that ends with a standalone, offline launcher that is safe to run on this computer and safe to test on the TV.
 **Rule:** No TV connection, package install, system-database write, or secret access happens without explicit owner approval. This plan starts with read-only work.
 
 **Scope:** the standalone release. The opt-in Home-button path has its own
-document and gates in [`HOME-REPLACEMENT.md`](HOME-REPLACEMENT.md); it does not
+document and gates in [`HOME-REPLACEMENT.md`](../HOME-REPLACEMENT.md); it does not
 change the standalone release criteria below.
 
 ---
@@ -239,7 +239,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] Added `tools/check-package.py` and `tests/test_package.py`. The check fails on `tools/`, `agent/`, `experimental/`, `.git`, `config.js`, certificate/token patterns, private family media, network privileges, and outbound URLs. Both build scripts run it automatically and print the SHA-256.
 - [ ] Compare hashes across two clean builds and record the commit/inputs. The build currently records a hash but determinism is not yet proven.
 - [x] Removed the third-party wallpaper catalog. `tools/build-wallpaper-catalog.py` generates `wallpapers.json` and `wallpapers.js` from the media actually present in the staged app; the source tree ships no movie/car art. Missing media is dropped, and the picker shows **Off** until you add owned files.
-- [x] Added license/third-party notices and verified the right to redistribute the bundled icons and fonts (wallpapers are user-supplied). See [`NOTICE.md`](../NOTICE.md) and owner decision Q8.
+- [x] Added license/third-party notices and verified the right to redistribute the bundled icons and fonts (wallpapers are user-supplied). See [`NOTICE.md`](../../NOTICE.md) and owner decision Q8.
 - [x] Added `.gitattributes` (LF for scripts/source) and reviewed `.gitignore` for build output, secrets, backups, and private media.
 
 **Acceptance:** two clean builds produce the expected payload; package inspection passes; every asset has a license note; hash recorded.

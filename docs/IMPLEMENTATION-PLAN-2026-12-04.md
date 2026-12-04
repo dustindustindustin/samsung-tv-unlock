@@ -1,7 +1,7 @@
 # Implementation plan — 2026-12-04
 
 Plan for the findings in
-[`QUALITY-REVIEW-2026-12-04.md`](QUALITY-REVIEW-2026-12-04.md). Work is
+[`QUALITY-REVIEW-2026-12-04.md`](archive/QUALITY-REVIEW-2026-12-04.md). Work is
 host-side only; no TV contact. Each phase must leave the host gate green.
 
 ## Gate

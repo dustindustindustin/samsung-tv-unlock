@@ -6,7 +6,7 @@ tv-vibehack's visual language. Numbers are for a 1920×1080 stage.
 
 This describes intent and budgets, not the current release state. See
 [`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md) for what ships and what remains, and
-[`HARDENING-PLAN.md`](HARDENING-PLAN.md) for the historical hardening record.
+[`HARDENING-PLAN.md`](archive/HARDENING-PLAN.md) for the historical hardening record.
 
 ![Shelf concept](launcher-concept.png)
 

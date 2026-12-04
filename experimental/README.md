@@ -30,5 +30,5 @@ The supported standalone path is:
 - `tools/prepare-family-wallpapers.py` — local family-photo staging
 
 See [`../docs/TVR-FIX-PLAN.md`](../docs/TVR-FIX-PLAN.md) for current status and
-[`../docs/HARDENING-PLAN.md`](../docs/HARDENING-PLAN.md) for the historical
+[`../docs/archive/HARDENING-PLAN.md`](../docs/archive/HARDENING-PLAN.md) for the historical
 hardening record.

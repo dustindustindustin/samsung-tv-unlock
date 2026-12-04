@@ -3,10 +3,10 @@
 <p align="center">Sideload it in minutes, then make the <b>Home button</b> open it — no root, no store, and every step is reversible.</p>
 
 > **Quarantined historical copy.** This is the pre-hardening README, kept for
-> reference only. Some links point at the original layout and are broken. It is
-> not supported and does not describe the current release.
+> reference only. Links were repaired to the archived `experimental/docs/`
+> layout. It is not supported and does not describe the current release.
 
-![Clean Home on the Crimson Bonsai wallpaper](docs/launcher.png)
+![Clean Home on the Crimson Bonsai wallpaper](../../docs/launcher.png)
 
 - Clean, Apple-TV-style launcher: app-card dock, All apps, clock + weather
 - **Hidden Controls** popover: inputs, Wi-Fi, TV settings, theme, diagnostics
@@ -51,7 +51,7 @@ python3 experimental/install.py
     network, walks through Developer Mode and the certificate profile, then builds
     and installs Clean Home. It binds to localhost only.
 
-![The guided installer](docs/installer.png)
+![The guided installer](../../docs/installer.png)
 
     No wizard? The same install from the terminal:
 
@@ -73,7 +73,7 @@ are reversible data writes.
 - **Boot/wake:** `db/appfw/home_appid`, `db/appfw/booting_appid_backup`, and
   `db/first_screen/type` in vconf
 
-Follow [docs/HOME-BUTTON.md](docs/HOME-BUTTON.md), then power-cycle the TV. The
+Follow [HOME-BUTTON.md](HOME-BUTTON.md), then power-cycle the TV. The
 rule that matters: existing system keys can be overwritten by `sdk`; missing ones
 cannot be created.
 
@@ -89,7 +89,7 @@ version table). The app install in Part 1 is identical.
 2. Run the bridge on a machine that stays on:
    `SPOTIFY_CLIENT_ID=xxx python3 tools/spotify_service.py`
 3. Open `http://127.0.0.1:8795/login` once and approve.
-4. Play something in the TV's Spotify app. Full setup: [docs/spotify.md](docs/spotify.md).
+4. Play something in the TV's Spotify app. Full setup: [spotify.md](spotify.md).
 
 ---
 
@@ -152,7 +152,7 @@ Then **power-cycle** the TV (unplug 10 s). Flags: `--skip-uninstall` keeps the
 app, `--stock-db PATH` if your stock DB isn't in `~/Backups`.
 
 If the stock DB can't be found, the script says so and leaves the Home key
-alone — restore it from your backup with `docs/HOME-BUTTON.md`.
+alone — restore it from your backup with `HOME-BUTTON.md`.
 
 ---
 
@@ -199,8 +199,8 @@ iterate layout, focus, wallpapers, Controls and weather without packaging.
 
 ## More
 
-- [docs/SETUP.md](docs/SETUP.md) — the full walkthrough
-- [docs/HOME-BUTTON.md](docs/HOME-BUTTON.md) — Home-key write and restore
-- [docs/spotify.md](docs/spotify.md) — Spotify bridge
-- [docs/performance.md](docs/performance.md) — why focus is fast and Home is instant
+- [SETUP-full.md](SETUP-full.md) — the full walkthrough
+- [HOME-BUTTON.md](HOME-BUTTON.md) — Home-key write and restore
+- [spotify.md](spotify.md) — Spotify bridge
+- [performance.md](performance.md) — why focus is fast and Home is instant
 - [CLEANMYSAMSUNGTV.md](CLEANMYSAMSUNGTV.md) — the long-form guide and backup/restore model
