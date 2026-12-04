@@ -1328,7 +1328,14 @@
       if (key === 39) { wallMove(1); event.preventDefault(); return; }
       if (key === 38) { wallMove(-6); event.preventDefault(); return; }
       if (key === 40) { wallMove(6); event.preventDefault(); return; }
-      if (key === 13) { wallActivate(); event.preventDefault(); return; }
+      if (key === 13) {
+        event.preventDefault();
+        // A held OK sends repeat keydowns while the picker is still open, so
+        // only a fresh press may activate. The flag keeps the matching keyup
+        // from falling through to activate() behind the just-closed modal.
+        if (!event.repeat) { state.suppressActivate = true; wallActivate(); }
+        return;
+      }
       if (key === 10009 || key === 27) { closeWallPicker(); event.preventDefault(); return; }
       event.preventDefault(); return;
     }
@@ -1336,13 +1343,25 @@
     if (state.controlsOpen) {
       if (key === 38) { controlsMove(-1); event.preventDefault(); return; }
       if (key === 40) { controlsMove(1); event.preventDefault(); return; }
-      if (key === 13) { controlsActivate(); event.preventDefault(); return; }
+      if (key === 13) {
+        event.preventDefault();
+        // Same guard as the wallpaper picker: a held OK sends repeats while
+        // the popover is open (family-carousel keeps it open), so only a
+        // fresh press may activate. The flag stops the matching keyup from
+        // activating the screen behind the closing popover.
+        if (!event.repeat) { state.suppressActivate = true; controlsActivate(); }
+        return;
+      }
       if (key === 10009 || key === 27) { closeControls(); event.preventDefault(); return; }
       event.preventDefault(); return;
     }
 
     if (key === 13) {
       event.preventDefault();
+      // A fresh press clears a stale suppression flag (for example one left
+      // behind by a dropped keyup). Repeats belong to the original press and
+      // must not clear it, or a held OK started in a modal would leak through.
+      if (!event.repeat) state.suppressActivate = false;
       if (state.reordering) {
         state.suppressActivate = true;
         lockReorder();
