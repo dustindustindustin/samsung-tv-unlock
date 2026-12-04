@@ -10,7 +10,7 @@ The standalone launcher is unaffected and remains the default release.
 |---|---|
 | H0 — read-only capture on the Q70A | **Done** (`snapshots/q70a-first`) |
 | H1 — offline DB transformer | **Done**, validated against the real capture |
-| H2 — verified backup + restore drill | Host side done, **two verified copies**; the no-op restore drill is **blocked** on an unproven write path |
+| H2 — verified backup + restore drill | Host side done, **two hash-checked copies** (recreate with the checksum-v2 code); the no-op restore drill is **blocked** on an unproven write path |
 | H3 — apply Home key | Not started |
 | H4 — wake / first-screen keys | Not started; vconf is unreadable on this firmware |
 | H5 — productise and guard | Not started |
@@ -221,8 +221,11 @@ SHA256SUMS               every captured file
 
 ### Preflight
 
-`verify` proves the files were not altered. `preflight` turns the facts into a
-decision. It prints `verdict: GO` only when:
+`verify` checks the `SHA256SUMS` file and the manifest hashes. It detects
+accidental corruption and partial edits; it is **not** a cryptographic
+signature, so a writer who can rewrite every hash on disk can still forge a
+consistent snapshot. `preflight` turns the facts into a decision. It prints
+`verdict: GO` only when:
 
 - model and firmware are on the allowlist;
 - every recorded hash matches and the DB passes `integrity_check`;
@@ -255,9 +258,12 @@ python -m home check-backup --backup "%USERPROFILE%\Backups\cleanhome\q70a-first
 ```
 
 The bundle copies the database, any sidecars, the baseline, vconf, and device
-facts; it writes `BACKUP.json` and `SHA256SUMS`, and re-checks integrity. It
+facts; it writes `BACKUP.json` and `SHA256SUMS`, and re-checks integrity. New
+bundles (`checksum_version: 2`) include `BACKUP.json` in `SHA256SUMS`, so
+`check-backup` detects a deleted checksum file or a manifest-only edit. It
 refuses an unverified snapshot, an existing destination, or a hash mismatch. It
-never includes certificates or tokens.
+never includes certificates or tokens. There is no signature; a writer who can
+rewrite every hash can still forge a consistent bundle.
 
 **Current copies (verified 2026-12-03):**
 
@@ -266,8 +272,9 @@ never includes certificates or tokens.
 | A | `%USERPROFILE%\Backups\cleanhome\q70a-first-a` | `backup: clean` |
 | B | `E:\cleanhome-backups\q70a-first-b` (USB) | `backup: clean` |
 
-Both `SHA256SUMS` files are byte-identical. Keep copy B on a different device.
-A backup you have not restored is a hypothesis.
+Each bundle's `SHA256SUMS` now covers its own `BACKUP.json`; separately created
+copies are not expected to be byte-identical (notes/timestamps differ). Keep
+copy B on a different device. A backup you have not restored is a hypothesis.
 
 ---
 
@@ -292,7 +299,7 @@ The transformer:
 - updates exactly one `key_filter` row (`target_selector`, `args`);
 - inserts exactly one `managed_app` row with `ui_type = NULL`;
 - proves every other table and row is unchanged;
-- is idempotent and deterministic;
+- is logically idempotent (byte-for-byte SQLite output can vary by build);
 - recovers an inactive journal on its private copy and never touches the source.
 
 On the real capture it produced one row update (`rowid 86`) and one insert
@@ -318,7 +325,8 @@ Dry-run deletes the candidate; remove `--dry-run` to keep it for review.
       intentional change.
 - [ ] **A fresh snapshot after the launcher install** (it changes `managed_app`).
 
-Until those pass, `home/` is a read-only and offline tool.
+Until those pass, `home/` is read-only toward the TV database. The probe may
+create a temporary UID-901 staging copy and removes it in a `finally` block.
 
 ---
 
@@ -326,10 +334,11 @@ Until those pass, `home/` is a read-only and offline tool.
 
 ### H3 — Apply the Home key only
 
-`home/apply.py` with `--dry-run`, `--apply`, `--revert`, `--verify`: guard →
-backup → transform → push → pull back → diff → power-cycle prompt → physical
-check. Verify Home from Smart Hub, from a streaming app, and from a TV input.
-Then test surgical revert immediately.
+Not implemented yet. The planned `home/apply.py` interface is
+`--dry-run`, `--apply`, `--revert`, `--verify`: guard → backup → transform →
+push → pull back → diff → power-cycle prompt → physical check. Verify Home from
+Smart Hub, from a streaming app, and from a TV input. Then test surgical revert
+immediately. Do not assume this command exists today.
 
 **Gate:** apply and revert both proven on the device, twice.
 
@@ -398,8 +407,9 @@ docs/
   DEVICE-TEST.md        # device checklist, standalone + Home gate
 ```
 
-`sdb.py` exposes only fixed operations with fixed paths and timeouts. It never
-accepts a command string from the caller.
+`sdb.py` exposes fixed read templates (UID commands, allowlisted vconf/DB
+paths, generated staging names) with timeouts. It has no public arbitrary shell
+or push primitive; local subprocesses are argv lists, never `shell=True`.
 
 ---
 

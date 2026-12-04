@@ -1,5 +1,12 @@
 # Clean Home — Verified Hardening Plan
 
+> **Historical baseline record.** This plan records the 2026-12-02/03 hardening
+> pass and its original evidence. Current status lives in
+> [`TVR-FIX-PLAN.md`](TVR-FIX-PLAN.md),
+> [`QUALITY-REVIEW-2026-12-04.md`](QUALITY-REVIEW-2026-12-04.md), and
+> [`IMPLEMENTATION-PLAN-2026-12-04.md`](IMPLEMENTATION-PLAN-2026-12-04.md).
+> Items below marked “Confirmed” are baseline findings, not live blockers.
+
 **Baseline commit:** `a453362f58acdf13a23e09e47ed15efc3f025dd9` (`main`, 2026-12-02)
 **Hardened branch:** `hardening/standalone-offline` @ `3cdcf1b` (2026-12-03)
 **Status:** Phases 1–2 complete; Phase 3 mostly complete; Phase 4 TV test pending; Phase 5 optional.
@@ -296,7 +303,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 
 - **Installer unit tests** (`tests/test_install.py`, no network): valid/invalid IPs, profile enumeration, injection strings, oversized/invalid icon, atomic settings writes, XML escaping. **Implemented.**
 - **Launcher static test** (`tests/test_launcher_offline.py`): scans `apps/Launcher` for beacons, remote URLs, remote scripts, `sdk.scdn.co`, `192.168.`, and network privileges. **Implemented.**
-- **Launcher behavior test**: a tiny Tizen mock (`getAppsInfo`, `launch`, `tvinputdevice`, `systeminfo`) and a headless/browser preview that exercises navigation, focus, settings persistence, missing-app handling, and wallpaper fallback. **Deferred to Phase 4.**
+- **Launcher behavior test**: implemented as `tests/launcher_behavior_harness.js` + `tests/test_launcher_behavior.py` (real `main.js`, fake clock/DOM/Tizen, scenarios A–R). It now covers modal OK, dock bootstrap, reorder, Edit Home view state, cold-boot failure, grid clamping, and repeat-less keys.
 - **Package test**: unzip the WGT and assert the contents allowlist; fail on secrets, private media, tools, or system scripts. **Phase 3.**
 - **Secret scan**: `tools/secret-scan.py`, run on every commit and on `git log -p`. **Implemented.**
 

@@ -10,7 +10,7 @@ updated as each phase lands; the progress log at the bottom is append-only.
 | Item | Value |
 |---|---|
 | Source baseline commit | `8b260c8` (clean tree); report added in `7b762cb` |
-| Current WGT SHA-256 | `3c5568085eb43e27f4eb0ab5ddb24321764f4eea2b0b7e121bfd74d5135d1ed4` — **must not be installed** (predates fixes) |
+| WGT SHA-256 | `643ee583f62120d6023f0eb696130a120b02ad730a10c936b9919f950fe8fd14` — rebuilt 2026-12-04 after the review fixes; old `3c5568…d1ed4` must not be installed. Device test still gated. |
 | Filter audit baseline | 43 raw → 42 isConsumer → 37 isCurated → 36 visible (report Appendix A) |
 | Tests at baseline | `python -m unittest discover -s tests -t .` — 107 pass, all static |
 
@@ -40,14 +40,14 @@ python tools/check-package.py build/CleanHome.wgt
 |---|---|---|---|
 | 1 | Modal OK path — one activation model, no activate-behind-modal | TVR-01 | ✅ fixed & verified |
 | 2 | First-run bootstrap & dock resolution — no persisted demo seed; `defaultDock()` on real list; store normalization; fresh app-list lifecycle (TVR-07/09) | TVR-02, TVR-07, TVR-09, TVR-11, TVR-16, TVR-32 | ✅ fixed & verified |
-| 3 | App filters — explicit KEEP/DUPLICATE maps; no generic name-prefix dedupe; curation policy + e-Manual ID fix | TVR-03, TVR-17, TVR-30 | ⬜ not started |
-| 4 | Grid viewport — clipped scroll region, clamped offsets, no overlap with clock/shelf/utilities; focus-state resets | TVR-04, TVR-15 | ⬜ not started |
-| 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | ⬜ not started |
-| 6 | Keys & TV integrations — register or remove color/media-key claims; HDMI scope decision; system app IDs | TVR-06, TVR-08, TVR-18 | ⬜ not started |
-| 7 | Family-photo privacy — explicit opt-in on every path; `.gitignore` extension | TVR-10 | ⬜ not started |
-| 8 | Polish — clock locale, empty-state OK, toast position, cache validation, wallpaper robustness, WGT hygiene, focus cue, background work, asset details; dead-code sweep (TVR-33) at the end | TVR-12, TVR-13, TVR-14, TVR-19, TVR-20, TVR-21, TVR-22, TVR-29, TVR-31, TVR-33, TVR-34, TVR-35, TVR-36 | ⬜ not started |
-| 9 | Tests & package checks — headless behavior harness with Tizen mock, filter audit over the real snapshot, grid geometry, zero-byte/SVG/XML/icon checks in `check-package.py`, `node --check` in `test-home.ps1` | TVR-23 | ⬜ not started |
-| 10 | Docs + rebuild — README/LAUNCHER-DESIGN/DEVICE-TEST accuracy, licensing notices, new WGT SHA-256, DUID note | TVR-24, TVR-25, TVR-26 | ⬜ not started |
+| 3 | App filters — explicit KEEP/DUPLICATE maps; no generic name-prefix dedupe; curation policy + e-Manual ID fix | TVR-03, TVR-17, TVR-30 | ✅ fixed & verified |
+| 4 | Grid viewport — clipped scroll region, clamped offsets, no overlap with clock/shelf/utilities; focus-state resets | TVR-04, TVR-15 | ✅ fixed & verified |
+| 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | 🔧 run ID fixed; installer/platform move still open |
+| 6 | Keys & TV integrations — register or remove color/media-key claims; HDMI scope decision; system app IDs | TVR-06, TVR-08, TVR-18 | 🔧 keys fixed; HDMI/system IDs still open |
+| 7 | Family-photo privacy — explicit opt-in on every path; `.gitignore` extension | TVR-10 | ✅ fixed & verified |
+| 8 | Polish — clock locale, empty-state OK, toast position, cache validation, wallpaper robustness, WGT hygiene, focus cue, background work, asset details; dead-code sweep (TVR-33) at the end | TVR-12, TVR-13, TVR-14, TVR-19, TVR-20, TVR-21, TVR-22, TVR-29, TVR-31, TVR-33, TVR-34, TVR-35, TVR-36 | 🔧 core lifecycle/focus/dead code fixed; clock/toasts/wallpaper/background still open |
+| 9 | Tests & package checks — headless behavior harness with Tizen mock, filter audit over the real snapshot, grid geometry, zero-byte/SVG/XML/icon checks in `check-package.py`, `node --check` in `test-home.ps1` | TVR-23 | ✅ harness + package checks landed |
+| 10 | Docs + rebuild — README/LAUNCHER-DESIGN/DEVICE-TEST accuracy, licensing notices, new WGT SHA-256, DUID note | TVR-24, TVR-25, TVR-26 | ✅ docs, NOTICE, and hash recorded; device test still gated |
 
 Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · ⏸ blocked on owner decision
 
@@ -57,40 +57,40 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
 |---|---|---|---|---|
 | TVR-01 | P0 | OK in a modal also activates the screen behind it | 1 | ✅ fixed & verified (behavior tests A–D) |
 | TVR-02 | P0 | First-run dock seeded from demo IDs → one-tile "Browser" dock on target | 2 | ✅ no Tizen demo adopt; stale-seed recovery in `adopt()`; snapshot scenario E |
-| TVR-03 | P1 | Apple TV, Browser, YouTube TV silently missing from All apps | 3 | ⬜ |
-| TVR-04 | P1 | All-apps grid scrolls over clock, shelf title, and utilities | 4 | ⬜ |
-| TVR-05 | P1 | Deploy scripts pass app ID to `tizen run -p` (needs package ID) | 5 | ⬜ |
-| TVR-06 | P1 | Color-key / media-key claims not backed by key registration | 6 | ⬜ |
+| TVR-03 | P1 | Apple TV, Browser, YouTube TV silently missing from All apps | 3 | ✅ KEEP_IDS (Apple TV/Browser) + explicit duplicate map; YouTube TV visible; scenario E |
+| TVR-04 | P1 | All-apps grid scrolls over clock, shelf title, and utilities | 4 | ✅ clipped viewport + clamped offsets; scenario K |
+| TVR-05 | P1 | Deploy scripts pass app ID to `tizen run -p` (needs package ID) | 5 | ✅ package ID `tvunlock02` + exit-code checks; tooling test |
+| TVR-06 | P1 | Color-key / media-key claims not backed by key registration | 6 | ✅ color keys registered; README media-key claim removed |
 | TVR-07 | P1 | App-list auto-refresh hook does not exist on Tizen 6.0 TV | 2 | ✅ dead hook removed; 5-min visibility re-check; TTL documented in README |
 | TVR-08 | P1 | HDMI/source switching unproven and likely unreliable | 6 | ⬜ |
 | TVR-09 | P1 | First-run `getAppsInfo()` freeze arrives 120 ms after first paint | 2 | ✅ "Loading apps…" state; double-rAF + 400 ms idle before first fetch |
-| TVR-10 | P1 | Unix deploy and installer auto-import private family photos | 7 | ⬜ |
+| TVR-10 | P1 | Unix deploy and installer auto-import private family photos | 7 | ✅ opt-in-only family import; all wallpaper media ignored |
 | TVR-11 | P1 | Shelf labels stale after an app-list refresh | 2 | ✅ `showTitle` key now includes the label set (signature) |
-| TVR-12 | P2 | Clock always 24-hour, even on `en-US` TV | 8 | ⬜ |
-| TVR-13 | P2 | Empty-list "Press OK to try again" hint not wired | 8 | ⬜ |
-| TVR-14 | P2 | Toasts overlap the dock; carousel toasts every 45 s | 8 | ⬜ |
-| TVR-15 | P2 | Stale focus plate / chip / index state across render paths | 4 | ⬜ |
-| TVR-16 | P2 | `defaultDock()` fills alphabetically, not the design's list | 2 | ✅ Q1 preferred list (id + exact-name fallback) then alphabetical consumer fill, cap 9 |
-| TVR-17 | P2 | "All apps" is curated, no show-all escape hatch, dead toggle code | 3 | ⬜ |
+| TVR-12 | P2 | Clock always 24-hour, even on `en-US` TV | 8 | ✅ locale time via `toLocaleTimeString` |
+| TVR-13 | P2 | Empty-list "Press OK to try again" hint not wired | 8 | ✅ OK retry wired; cold-boot error scenario I |
+| TVR-14 | P2 | Toasts overlap the dock; carousel toasts every 45 s | 8 | ✅ toast above dock; boot/carousel silent |
+| TVR-15 | P2 | Stale focus plate / chip / index state across render paths | 4 | ✅ index clamp, chip reset, plate re-measure; refresh scenario E/K |
+| TVR-16 | P2 | `defaultDock()` fills alphabetically, not the design's list | 2 | ✅ Q1 preferred list then alphabetical curated fill, cap 9 |
+| TVR-17 | P2 | "All apps" is curated, no show-all escape hatch, dead toggle code | 3 | ✅ explicit curated maps; dead toggle removed; README documents curation |
 | TVR-18 | P2 | HDMI status stuck on "Checking…" after a VIDEOSOURCE error | 6 | ⬜ |
-| TVR-19 | P2 | Corrupt cached app list throws during boot | 8 | ⬜ |
+| TVR-19 | P2 | Corrupt cached app list throws during boot | 8 | ✅ cache timestamp/entry validation |
 | TVR-20 | P2 | Wallpaper catalog `fetch()` under file:// unverified; no video poster | 8 | ⬜ |
 | TVR-21 | P2 | Resume behavior with `background-support="disable"` unverified | 8 | ⬜ (device test) |
-| TVR-22 | P2 | WGT contains `.tproject`, empty/unused icons, oversized icon.png | 8 | ⬜ |
-| TVR-23 | P2 | Tests are static only; `check-package.py` misses SVG/zero-byte/XML/icon checks | 9 | ⬜ |
-| TVR-24 | P2 | Docs describe unimplemented or untrue behavior | 10 | ⬜ |
-| TVR-25 | P2 | Brand marks + Outfit font need redistribution review | 10 | ⬜ |
-| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ⬜ |
+| TVR-22 | P2 | WGT contains `.tproject`, empty/unused icons, oversized icon.png | 8 | 🔧 junk/zero-byte assets removed; oversized icon.png remains |
+| TVR-23 | P2 | Tests are static only; `check-package.py` misses SVG/zero-byte/XML/icon checks | 9 | ✅ behavior harness A–R, package check, node --check |
+| TVR-24 | P2 | Docs describe unimplemented or untrue behavior | 10 | ✅ README/DEVICE-TEST/LAUNCHER-DESIGN/HARDENING synced |
+| TVR-25 | P2 | Brand marks + Outfit font need redistribution review | 10 | ✅ NOTICE.md; owner Q8 approval recorded |
+| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ✅ rebuilt WGT `0edd3049…91c85` |
 | TVR-27 | P3 | `install.py` not Windows-ready (paths, bash) | 5 | ⬜ |
-| TVR-28 | P3 | `deploy-launcher.sh` defaults to a PROFILE that may not exist | 5 | ⬜ |
+| TVR-28 | P3 | `deploy-launcher.sh` defaults to a PROFILE that may not exist | 5 | ✅ direct deploy now requires PROFILE |
 | TVR-29 | P3 | `safeIconPath`/`safeLocalAsset` allow absolute paths and `..` | 8 | ⬜ |
-| TVR-30 | P3 | Curation noise; e-Manual hidden under the wrong ID | 3 | ⬜ |
-| TVR-31 | P3 | Wallpaper edge cases: thumb-only check, double `on`, no `onerror` | 8 | ⬜ |
+| TVR-30 | P3 | Curation noise; e-Manual hidden under the wrong ID | 3 | ✅ real e-Manual id hidden |
+| TVR-31 | P3 | Wallpaper edge cases: thumb-only check, double `on`, no `onerror` | 8 | 🔧 onerror fallback added; file/thumb probing remains |
 | TVR-32 | P3 | `adopt()` normalizes dock in memory but does not always save it | 2 | ✅ final SETTINGS filter resyncs `store.dock` + `saveStore()` unconditionally |
-| TVR-33 | P3 | Dead code / unused helpers and constants | 8 (end) | ⬜ |
-| TVR-34 | P3 | Weak grid focus cue; low-contrast inactive text | 8 | ⬜ |
-| TVR-35 | P3 | Background work: 10 s network poll, 15 s-late clock | 8 | ⬜ |
-| TVR-36 | P3 | App-icon overflow from inherited transform; icon size | 8 | ⬜ |
+| TVR-33 | P3 | Dead code / unused helpers and constants | 8 (end) | ✅ rail, setGlow, USER_IDS, toggle, plates removed |
+| TVR-34 | P3 | Weak grid focus cue; low-contrast inactive text | 8 | 🔧 grid focus outline added; inactive contrast review remains |
+| TVR-35 | P3 | Background work: 10 s network poll, 15 s-late clock | 8 | 🔧 clock minute alignment + hidden poll guard; 10 s poll remains |
+| TVR-36 | P3 | App-icon overflow from inherited transform; icon size | 8 | 🔧 icon transform reset; icon.png size remains |
 
 ## Open owner decisions (report §9)
 
@@ -168,3 +168,21 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
   id (`org.tizen.netflix-app`) instead of a legacy 10-char id. HARDENING-PLAN,
   DEVICE-TEST, EMERGENCY-CARD, RECOVERY, CERTIFICATE audited: no stale
   launcher-behavior claims (their test counts are historical gate records).
+
+- **2026-12-04** — Quality-review implementation pass (no TV contact).
+  Launcher: modal OK is keyup-owned with an explicit OK-down latch (independent
+  of `event.repeat`); reorder ignores repeats and Back clears the hold timer;
+  dock fill uses the curated set and cannot include unmanageable apps;
+  Edit Home keeps the dock hidden; an empty first list no longer seeds; cold
+  boot renders utilities and wires OK-retry; cache validation, fetch-in-flight
+  guard, clamped indexes, guarded `play()`, and dead-code removal from the
+  review landed. Tests: portable `tests/fixtures/q70a-app-list.txt`, harness
+  scenarios A-R, package/tooling tests; **147 tests pass** locally. Tooling:
+  `tizen run -p tvunlock02` with exit checks, opt-in-only family photos, broad
+  wallpaper ignore, setup-tizen/preview fixes, stricter package check,
+  secret-scan redaction/fail-closed. Home: `SHA256SUMS` verification,
+  sidecar-failure recording, UID allowlist hardening, app-id binding, bundle
+  cleanup. Docs updated. A build-only run with `cleanhome-q70a` produced a new
+  `build/CleanHome.wgt` (`643ee583…8fd14`, package check clean). Remaining:
+  HDMI/system IDs, clock/toasts/wallpaper edge cases, licensing, device test,
+  and the Home write path.

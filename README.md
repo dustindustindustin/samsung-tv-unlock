@@ -12,7 +12,8 @@
 ## What it is
 
 - App-card dock, **All apps**, clock, and a wallpaper picker.
-- Remote-first navigation: D-pad, OK, Back, and media keys.
+- Remote-first navigation: D-pad, OK, Back, and the red/green color keys for
+  wallpaper changes (registered at runtime).
 - Locally stored preferences (dock order, theme, wallpaper).
 - Local wallpapers you supply, plus an optional family-photo carousel.
 - A browser preview so you can iterate without a TV.
@@ -33,12 +34,12 @@ The full-scope tooling is quarantined under
 
 | Item | State |
 |---|---|
-| Standalone launcher | TVR fixes in progress: both P0 findings (TVR-01, TVR-02) fixed and behavior-tested; 112-test suite green; **still NO-GO for first TV test** until every phase closes — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
+| Standalone launcher | TVR fixes in progress: P0/P1 key-state, dock, curation, grid, and tooling fixes landed with regression coverage; **still NO-GO for first TV test** until the remaining phases close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
-| Signed package | `build/CleanHome.wgt` — predates the TVR fixes; **rebuild before any install** |
+| Signed package | `build/CleanHome.wgt` — rebuilt after the 2026-12-04 fixes; SHA-256 `643ee583f62120d6023f0eb696130a120b02ad730a10c936b9919f950fe8fd14`; still requires the device checklist and owner approval |
 | TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
-| Recovery bundles | Two verified copies (PC + USB) |
+| Recovery bundles | Two hash-checked copies (PC + USB); verify now also checks `SHA256SUMS` |
 | Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
 
 ## Requirements
@@ -46,6 +47,7 @@ The full-scope tooling is quarantined under
 - A Samsung Tizen TV. This branch targets the 2021 Q70A / Tizen 6.0 family;
   confirm your model and firmware in **Settings → Support → About This TV**.
 - Tizen Studio with the TV extension and the CLI on `PATH`.
+- Python 3 and Node.js for the host checks (the behavior harness needs Node).
 - A Samsung author/distributor certificate tied to your TV's DUID.
 - Developer Mode enabled on the TV, with **Host PC IP** set to this computer.
 
@@ -119,8 +121,9 @@ apps/Launcher/wallpapers/thumbs/   # optional <same-name>.jpg thumbnail
 ```
 
 The build scans those folders and generates `wallpapers.json` for the package;
-it never fetches a wallpaper from the network. Files in `wallpapers/` and
-`wallpapers/thumbs/` are gitignored, so your own media stays out of Git.
+it never fetches a wallpaper from the network. Everything under
+`wallpapers/` is gitignored except the tracked `wallpapers/README.md`, so your
+own media (including `thumbs/` and `family/`) stays out of Git.
 
 ## Family photo wallpapers (optional, local only)
 
@@ -141,6 +144,11 @@ not copied into Git. Use only photos you have the right to display.
   means it is on the dock. The dock holds 9.
 - **Reorder:** hold **OK** on a dock tile → Left/Right moves it → **OK** locks,
   **Back** cancels.
+
+`All apps` is a curated list: Samsung's internal components stay hidden, while
+viewer-facing apps (including Apple TV, Browser, and YouTube TV) are shown.
+Anything hidden is still installed and remains reachable from Samsung's Smart
+Hub. The registry is `isCurated()` / `HIDE_IDS` in `apps/Launcher/main.js`.
 
 ### App list updates
 
@@ -166,6 +174,8 @@ stays out until then.
 | [`docs/HARDENING-PLAN.md`](docs/HARDENING-PLAN.md) | Standalone release gates and the finding register |
 | [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) | Independent review: P0/P1 blockers before the first TV test |
 | [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) | Fix tracker for that review: phase status and per-finding progress |
+| [`docs/QUALITY-REVIEW-2026-12-04.md`](docs/QUALITY-REVIEW-2026-12-04.md) | Independent quality review of the Phase 1–2 changes (new findings, test gaps) |
+| [`docs/IMPLEMENTATION-PLAN-2026-12-04.md`](docs/IMPLEMENTATION-PLAN-2026-12-04.md) | Phased plan and resolution status for that review |
 | [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
 | [`docs/archive/`](docs/archive/README.md) | Historical review and reference data (not current guidance) |
 
@@ -184,10 +194,12 @@ powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
 ```
 
 The suite covers the launcher offline scan, a headless behavior test (modal OK
-handling, dock bootstrap, key repeats), package contents, wallpapers, installer
-hardening, and the `home/` probe/transform/preflight/backup tooling.
-The package check fails on local config, credentials, build tooling, private
-family media, network privileges, or any outbound URL.
+handling, dock bootstrap, reorder, Edit Home view state, cold-boot failure,
+grid clamping, key repeats), package contents, wallpapers, build/deploy
+tooling, installer hardening, and the `home/` probe/transform/preflight/backup
+tooling. The package check fails on local config, credentials, build/editor
+files, private family media, zero-byte assets, network privileges, or outbound
+URLs in text and SVG payloads; it is a guardrail, not a full malware scanner.
 
 ## Home replacement (advanced, opt-in)
 
@@ -209,8 +221,8 @@ bridge, and the TV agent are quarantined under
 
 ## Assets and licensing
 
-Bundled icons and fonts are subject to their own licenses. The public release
-must use assets you have the right to redistribute; see the hardening plan's
-Phase 3. Wallpapers are user-supplied and never bundled. The original long-form
+Bundled icons and fonts are subject to their own licenses; see
+[`NOTICE.md`](NOTICE.md). The public release must use assets you have the right
+to redistribute. Wallpapers are user-supplied and never bundled. The original long-form
 README is preserved at
 [`experimental/docs/README-full.md`](experimental/docs/README-full.md).

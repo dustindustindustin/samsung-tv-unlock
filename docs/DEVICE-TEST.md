@@ -56,14 +56,41 @@ change the TV's system state to work around it.
 
 ## 4. What to verify
 
-- [ ] Clean Home appears in the TV's Apps list.
-- [ ] It launches from the Apps list.
-- [ ] The clock and app dock render; no blank screen.
-- [ ] D-pad moves focus; **OK** opens an app; **Back** returns.
-- [ ] **All apps**, **Refresh**, **Edit Home**, **App Store**, **Wallpaper**,
-      and **Settings** open without errors.
-- [ ] The wallpaper picker shows **Off** unless you supplied local media.
-- [ ] The physical **Home** key still opens Samsung's stock Home/Smart Hub.
+### First run and app list
+
+- [ ] Clean Home appears in the TV's Apps list and launches from there.
+- [ ] The clock and dock render; no blank screen.
+- [ ] The first-run dock contains the expected real apps, not demo data and
+      not a single Browser tile. The shelf title matches the focused tile.
+- [ ] **All apps** contains Apple TV, Browser, and YouTube TV (or a documented
+      intentional exclusion), and every dock tile can be added/removed in
+      **Edit Home**.
+- [ ] **Refresh** updates the app list; a newly installed app appears.
+- [ ] A first-run empty/error response shows the retry hint and **OK** retries.
+
+### Input and modals
+
+- [ ] D-pad moves focus; **OK** opens exactly one app; **Back** returns.
+- [ ] **Wallpaper → OK** applies and closes the picker; it does not reopen or
+      launch an app, including when OK is held.
+- [ ] **Settings → OK** on TV, HDMI, Wi-Fi, TV settings, Theme, Family
+      carousel, and Samsung Home acts once; it does not reopen or double-launch.
+- [ ] Holding OK on a dock tile enters reorder; repeats do not lock it; a fresh
+      OK locks; Back cancels (including while OK is held).
+- [ ] The red/green color keys change the wallpaper.
+- [ ] No boot toast covers the dock.
+
+### All apps / grid
+
+- [ ] Open All apps with the real 36+ app set.
+- [ ] Scroll to the last row: the clock, shelf title, and utilities are not
+      covered; the first row is not cut off; the last row is reachable.
+- [ ] Edit Home toggles the green dot; the dock limit is enforced; the dock
+      does not appear behind the grid.
+- [ ] Theme → Six columns reflows the grid; focus is visible at TV distance.
+
+### Lifecycle
+
 - [ ] Opening a streaming app and returning to Clean Home works.
 - [ ] A reboot/power cycle does not change the TV's Home behavior.
 - [ ] The app can be uninstalled normally.

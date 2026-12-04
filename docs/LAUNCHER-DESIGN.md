@@ -85,9 +85,9 @@ Ship Shelf and Grid first. Rails is a theme, not a separate app.
 | Movement | Left/Right within a row, Up/Down between rows; no wrap at ends |
 | Selection | OK only; focus change never launches |
 | Reveal | the focused item shows its name; unfocused items stay icon-only |
-| Memory | last focused app persists across launches and reboots |
+| Memory | *Aspirational:* last focused app persists across launches and reboots (not shipped; dock order is stored, focus index is not) |
 | Held keys | a held arrow repeats; a held OK/Back acts once until release |
-| Back | closes one level, then offers "Samsung Home" rather than deciding for you |
+| Back | closes one level; at the root it currently shows a toast (the "Samsung Home" choice is **not shipped**) |
 | Missing item | move focus one step, never to a random tile |
 
 The plate should lift ~10px at 1.05 scale and carry a soft shadow. Shadow stays
@@ -174,6 +174,10 @@ as Obsidian, Aurora and Six columns, with a Theme control that cycles them.
 
 ## 7. Navigation map
 
+> **Not shipped as drawn.** The released launcher has Home (dock), Utilities
+> (top-right), and Grid. The Quick rail and the root "Stay / Samsung Home"
+> choice below are design intent; use the Settings popover for inputs.
+
 ~~~text
 Home (dock)
   ├─ Down ───────────► Quick rail (Wi-Fi · Inputs · Settings)
@@ -192,6 +196,8 @@ committed Home on the right. Applying a value is immediate; there is no Save
 button. Back cancels a pending change and keeps completed ones.
 
 ## 8. The host-side customiser
+
+> **Not implemented in this release.** The contract below is a future design.
 
 CleanMyTV's best idea is that the TV is a bad place to arrange forty apps. Mirror
 it with a small local web UI that edits a config.json and pushes it over sdb:
@@ -273,8 +279,8 @@ entirely asset discipline.
 1. **Done** — Shelf and Grid at 1920×1080, implemented in
    [apps/Launcher](../apps/Launcher) and tested on the reference AU8000 as Clean
    Home. The Q70A build is signed but not yet installed.
-2. **Done** — browser preview with real key handling; focus memory is in
-   `localStorage` for the dock order.
+2. **Done** — browser preview with real key handling; dock order is stored in
+   `localStorage` (the focused index itself is not persisted).
 3. **Done** — on-TV app list, filter, launch, icon fallback.
 4. Settings two-pane with live preview.
 5. Host customiser writing config.json.
