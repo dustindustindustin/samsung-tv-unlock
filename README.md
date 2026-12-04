@@ -29,14 +29,14 @@
 The full-scope tooling is quarantined under
 [`experimental/`](experimental/README.md) and is **not supported**.
 
-## Current status (2026-12-03)
+## Current status (2026-12-04)
 
 | Item | State |
 |---|---|
-| Standalone launcher | Hardened; 107-test suite green; layout preview verified; **NO-GO for first TV test** — see [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) |
+| Standalone launcher | TVR fixes in progress: both P0 findings (TVR-01, TVR-02) fixed and behavior-tested; 112-test suite green; **still NO-GO for first TV test** until every phase closes — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
-| Signed package | `build/CleanHome.wgt`, built **but not installed** |
+| Signed package | `build/CleanHome.wgt` — predates the TVR fixes; **rebuild before any install** |
 | TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
 | Recovery bundles | Two verified copies (PC + USB) |
 | Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
@@ -165,6 +165,7 @@ stays out until then.
 | [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) | Standalone device checklist plus the separate Home gate |
 | [`docs/HARDENING-PLAN.md`](docs/HARDENING-PLAN.md) | Standalone release gates and the finding register |
 | [`docs/TV-READINESS-REVIEW-2026-12-03.md`](docs/TV-READINESS-REVIEW-2026-12-03.md) | Independent review: P0/P1 blockers before the first TV test |
+| [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) | Fix tracker for that review: phase status and per-finding progress |
 | [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
 | [`docs/archive/`](docs/archive/README.md) | Historical review and reference data (not current guidance) |
 
@@ -182,8 +183,9 @@ Or all host checks at once:
 powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
 ```
 
-The suite covers the launcher offline scan, package contents, wallpapers,
-installer hardening, and the `home/` probe/transform/preflight/backup tooling.
+The suite covers the launcher offline scan, a headless behavior test (modal OK
+handling, dock bootstrap, key repeats), package contents, wallpapers, installer
+hardening, and the `home/` probe/transform/preflight/backup tooling.
 The package check fails on local config, credentials, build tooling, private
 family media, network privileges, or any outbound URL.
 

@@ -155,3 +155,16 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & verified · �
   and Refresh utility. Gate: harness A–E green; 112/112 tests pass
   (107 static + 5 behavior); `node --check` clean; secret-scan clean. WGT
   not yet rebuilt.
+
+- **2026-12-04** — Documentation sync pass. No code changes. README: status
+  table updated to 2026-12-04 (both P0s fixed + behavior-tested, 112-test
+  suite, still NO-GO until all phases close); signed-package row now flags
+  that the built WGT predates the TVR fixes and must be rebuilt before any
+  install; docs table adds a `TVR-FIX-PLAN.md` tracker row; Verification
+  section mentions the headless behavior test. LAUNCHER-DESIGN: first-run
+  default paragraph now states the implemented policy (Q1 list, skip
+  not-installed, alphabetical consumer fill to nine tiles, browser preview
+  keeps demo list) and the config.json example uses the canonical Tizen app
+  id (`org.tizen.netflix-app`) instead of a legacy 10-char id. HARDENING-PLAN,
+  DEVICE-TEST, EMERGENCY-CARD, RECOVERY, CERTIFICATE audited: no stale
+  launcher-behavior claims (their test counts are historical gate records).

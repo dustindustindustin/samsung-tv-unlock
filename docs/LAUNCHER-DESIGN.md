@@ -132,8 +132,11 @@ Ship the font files in the package; do not fetch them at runtime.
 `getAppsInfo()` returns installed apps, not the app-bar order the viewer sees in
 Smart Hub. That order cannot be read through the public API, so a launcher needs
 its own editor and a sensible first-run default. Clean Home ships both: **Edit
-Home** in the top-right controls, and a default of Netflix, Prime Video, YouTube,
-Plex, Gallery, Spotify.
+Home** in the top-right controls, and a first-run dock that starts with Netflix,
+Prime Video, YouTube, Plex, Gallery, Spotify (skipping any not installed) and
+fills the remaining slots with top consumer apps alphabetically, up to nine
+tiles. The browser preview keeps its demo list; on the TV the dock is always
+built from the real app list.
 
 Known brands also get bundled marks, because `iconPath` is not always the icon
 the TV displays for that app — the YouTube tile proved it.
@@ -207,7 +210,7 @@ Contract:
   "version": 1,
   "layout": "shelf",
   "apps": [
-    { "id": "3201907018807", "name": "Netflix", "mark": "N" }
+    { "id": "org.tizen.netflix-app", "name": "Netflix", "mark": "N" }
   ],
   "hidden": ["adplatform.ADPlayer"],
   "theme": { "background": "photo", "photo": "evening-01", "dim": 0.35 },
