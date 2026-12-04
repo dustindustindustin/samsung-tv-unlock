@@ -7,7 +7,7 @@
 #
 # This only installs a normal developer app. It does not change the Home button,
 # boot configuration, or any system database. Uninstall with:
-#   tizen uninstall -p tvunlock02.Launcher
+#   tizen uninstall -p tvunlock02
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,4 +62,4 @@ PROFILE="$PROFILE" "$ROOT/tools/deploy-launcher.sh"
 
 echo
 echo "installed. Open Clean Home from the TV's Apps list."
-echo "uninstall with: tizen uninstall -p tvunlock02.Launcher"
+echo "uninstall with: tizen uninstall -p tvunlock02"
