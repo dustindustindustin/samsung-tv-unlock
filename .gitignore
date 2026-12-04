@@ -9,8 +9,8 @@ __pycache__/
 author-signature.xml
 signature1.xml
 apps/Launcher/config.js
-apps/Launcher/wallpapers/*.mp4
-apps/Launcher/wallpapers/*.jpg
+apps/Launcher/wallpapers/*
+!apps/Launcher/wallpapers/README.md
 apps/Launcher/wallpapers/family/
 apps/Launcher/wallpapers/thumbs/
 PLAN-ambient-dashboard.md
@@ -20,6 +20,7 @@ PLAN-ambient-dashboard.md
 # local state, backups, and credentials
 .cleanhome/
 Backups/
+SamsungCertificate/
 snapshots/
 *.wgt
 *.bak

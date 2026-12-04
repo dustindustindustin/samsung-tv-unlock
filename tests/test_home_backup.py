@@ -87,6 +87,22 @@ class BackupTests(unittest.TestCase):
         errors = backup.verify(destination)
         self.assertTrue(any("app-context.db-wal" in error for error in errors))
 
+    def test_verify_rejects_missing_sha256sums(self):
+        destination = self.root / "backup"
+        backup.create(self.snapshot, destination)
+        (destination / "SHA256SUMS").unlink()
+        errors = backup.verify(destination)
+        self.assertTrue(any("SHA256SUMS" in error for error in errors))
+
+    def test_verify_rejects_a_manifest_only_edit(self):
+        destination = self.root / "backup"
+        backup.create(self.snapshot, destination)
+        manifest = json.loads((destination / "BACKUP.json").read_text(encoding="utf-8"))
+        manifest["note"] = "edited"
+        (destination / "BACKUP.json").write_text(json.dumps(manifest), encoding="utf-8")
+        errors = backup.verify(destination)
+        self.assertTrue(any("BACKUP.json" in error or "hash mismatch" in error for error in errors))
+
     def test_manifest_records_the_source_snapshot(self):
         destination = self.root / "backup"
         backup.create(self.snapshot, destination)

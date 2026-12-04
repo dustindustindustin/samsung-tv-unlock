@@ -13,7 +13,8 @@ class AppIdTests(unittest.TestCase):
         self.assertEqual(guards.check_app_id(APP), APP)
 
     def test_rejects_bad_ids(self):
-        for value in ("", "short.Launcher", "tvunlock02", "tvunlock02/evil", "a..b"):
+        for value in ("", "short.Launcher", "tvunlock02", "tvunlock02/evil", "a..b",
+                      "tvunlock02.Launcher\n"):
             with self.assertRaises(guards.GuardError):
                 guards.check_app_id(value)
 

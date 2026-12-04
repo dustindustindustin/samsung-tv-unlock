@@ -19,7 +19,6 @@
   var LIVETV_APP = "com.samsung.tv.coba.livetv";
   var STORE_KEY = "cleanhome.v2";
   var MAX_DOCK = 9;
-  var GRID_COLS = 5;
   var ROW_H = 158;
 
   var INTERNAL_IDS = [
@@ -83,11 +82,12 @@
     holdTimer: null,
     holdFired: false,
     suppressActivate: false,
+    okDown: false,
+    modalAction: null,
     columns: 5,
     zone: "dock",
     dockIndex: 0,
     utilIndex: 0,
-    railIndex: 0,
     network: "",
     wifiSsid: "",
     wifiStatus: "",
@@ -95,7 +95,9 @@
     gridIndex: 0,
     apps: [],
     dock: [],
-    grid: []
+    grid: [],
+    fetching: false,
+    loading: false
   };
 
   var el = {
@@ -109,22 +111,20 @@
     controls: document.getElementById("controls"),
     controlsList: document.getElementById("controls-list"),
     utils: document.getElementById("utils"),
-    utilPlate: document.getElementById("util-plate"),
-    railPlate: document.getElementById("rail-plate"),
     eyebrowStack: document.getElementById("eyebrow-stack"),
     titleStack: document.getElementById("title-stack"),
     subStack: document.getElementById("sub-stack"),
     dock: document.getElementById("dock"),
     dockPlate: document.getElementById("dock-plate"),
     gridPlate: document.getElementById("grid-plate"),
-    rail: document.getElementById("rail"),
+    gridViewport: document.getElementById("grid-viewport"),
     grid: document.getElementById("grid"),
     empty: document.getElementById("empty"),
     emptyText: document.getElementById("empty-text"),
+    emptyHint: document.getElementById("empty-hint"),
     toast: document.getElementById("toast"),
     wallpicker: document.getElementById("wallpicker"),
     wallgrid: document.getElementById("wallgrid"),
-    glow: document.getElementById("glow"),
     greeting: document.getElementById("greeting")
   };
 
@@ -167,7 +167,7 @@
     if (!state.familyCarousel || !indexes.length) return;
     var p = indexes.indexOf(wallpaperIndex);
     var next = indexes[(p < 0 ? 0 : p + 1) % indexes.length];
-    setWallpaper(next, { fromCarousel: true });
+    setWallpaper(next, { fromCarousel: true, silent: true });
     scheduleFamilyCarousel();
   }
   function showStill(src, transition) {
@@ -175,6 +175,9 @@
     var current = stillActive ? el.wallpaperStillNext : el.wallpaperStill;
     var incoming = stillActive ? el.wallpaperStill : el.wallpaperStillNext;
     var token = ++stillLoadToken;
+    incoming.onerror = function () {
+      if (token === stillLoadToken) incoming.classList.remove("on");
+    };
     incoming.onload = function () {
       if (token !== stillLoadToken) return;
       incoming.classList.add("on");
@@ -193,6 +196,13 @@
     incoming.src = src;
     if (!transition || !current.classList.contains("on")) incoming.classList.add("on");
   }
+  function playWallpaper() {
+    try {
+      var p = el.wallpaper.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* older Tizen engines may return undefined */ }
+  }
+
   function setWallpaper(i, options) {
     options = options || {};
     wallpaperIndex = (i + WALLPAPERS.length) % WALLPAPERS.length;
@@ -213,8 +223,7 @@
       el.wallpaper.src = wp.file;
       el.wallpaper.classList.add("on");
       el.wallpaperDim.classList.add("on");
-      var p = el.wallpaper.play();
-      if (p && p.catch) p.catch(function () {});
+      playWallpaper();
     } else {
       el.wallpaper.classList.remove("on");
       if (!still) el.wallpaperDim.classList.remove("on");
@@ -227,7 +236,7 @@
     try { localStorage.setItem("tv-wallpaper", wp.id); } catch (e) {}
     if (isFamilyWallpaper(wp) && state.familyCarousel && !options.fromCarousel) scheduleFamilyCarousel();
     renderControls();
-    toast("Wallpaper: " + wp.name);
+    if (!options.silent) toast("Wallpaper: " + wp.name);
   }
   function cycleWallpaper(dir) { setWallpaper(wallpaperIndex + (dir || 1)); }
   function applySavedWallpaper() {
@@ -235,7 +244,7 @@
     try { id = localStorage.getItem("tv-wallpaper") || ""; } catch (e) {}
     if (!id) return false;
     for (var i = 0; i < WALLPAPERS.length; i++) {
-      if (WALLPAPERS[i].id === id) { setWallpaper(i); return true; }
+      if (WALLPAPERS[i].id === id) { setWallpaper(i, { silent: true }); return true; }
     }
     return false;
   }
@@ -246,7 +255,7 @@
     if (!enabled || !indexes.length) return;
     state.familyCarousel = true;
     if (!isFamilyWallpaper(WALLPAPERS[wallpaperIndex])) {
-      setWallpaper(indexes[0], { fromCarousel: true });
+      setWallpaper(indexes[0], { fromCarousel: true, silent: true });
     } else {
       scheduleFamilyCarousel();
     }
@@ -272,13 +281,13 @@
       if (settled) return;
       settled = true;
       if (applySavedWallpaper()) { restoreFamilyCarousel(); return; }
-      if (hasTizen()) { setWallpaper(0); return; }
+      if (hasTizen()) { setWallpaper(0, { silent: true }); return; }
       // Browser preview: start on one of the bundled wallpapers, not black.
       var pick = 1;
       for (var i = 0; i < WALLPAPERS.length; i++) {
         if (WALLPAPERS[i].id === "crimson-bonsai-minimalist") { pick = i; break; }
       }
-      setWallpaper(pick);
+      setWallpaper(pick, { silent: true });
     }
     fetch("wallpapers.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (list) {
       if (!Array.isArray(list) || !list.length) { settle(); return; }
@@ -358,6 +367,7 @@
   }
   function openWallPicker() {
     state.wallOpen = true;
+    state.modalAction = null;
     state.wallIndex = wallpaperIndex;
     el.wallpicker.hidden = false;
     el.wallgrid.onscroll = loadVisibleWallThumbs;
@@ -366,6 +376,7 @@
   }
   function closeWallPicker() {
     state.wallOpen = false;
+    state.modalAction = null;
     el.wallpicker.classList.remove("open");
     setTimeout(function () { if (!state.wallOpen) el.wallpicker.hidden = true; }, 340);
   }
@@ -455,12 +466,14 @@
   }
   function openControls() {
     state.controlsOpen = true;
+    state.modalAction = null;
     state.controlsIndex = 0;
     el.controls.hidden = false;
     renderControls();
   }
   function closeControls() {
     state.controlsOpen = false;
+    state.modalAction = null;
     el.controls.hidden = true;
   }
   function controlsMove(d) {
@@ -487,7 +500,7 @@
       } else {
         state.familyCarousel = true;
         try { localStorage.setItem("family-carousel", "1"); } catch (e) {}
-        if (!isFamilyWallpaper(WALLPAPERS[wallpaperIndex])) setWallpaper(indexes[0], { fromCarousel: true });
+        if (!isFamilyWallpaper(WALLPAPERS[wallpaperIndex])) setWallpaper(indexes[0], { fromCarousel: true, silent: true });
         scheduleFamilyCarousel();
         renderControls();
         toast("Family carousel: on · 45 sec");
@@ -504,22 +517,20 @@
     try {
       var raw = localStorage.getItem(STORE_KEY);
       if (!raw) {
-        return { dock: [], seeded: false, theme: "obsidian", showAll: false,
-                 dockOrder: false, allReset: false, liveTvInDock: false };
+        return { dock: [], seeded: false, theme: "obsidian",
+                 dockOrder: false, liveTvInDock: false };
       }
       var parsed = JSON.parse(raw);
       return {
         dock: Array.isArray(parsed.dock) ? parsed.dock : [],
         seeded: !!parsed.seeded || (Array.isArray(parsed.dock) && parsed.dock.length > 0),
         theme: typeof parsed.theme === "string" ? parsed.theme : "obsidian",
-        showAll: !!parsed.showAll,
         dockOrder: !!parsed.dockOrder,
-        allReset: !!parsed.allReset,
         liveTvInDock: !!parsed.liveTvInDock
       };
     } catch (e) {
-      return { dock: [], seeded: false, theme: "obsidian", showAll: false,
-               dockOrder: false, allReset: false, liveTvInDock: false };
+      return { dock: [], seeded: false, theme: "obsidian",
+               dockOrder: false, liveTvInDock: false };
     }
   }
 
@@ -532,6 +543,29 @@
   // ---------------------------------------------------------------- helpers
   function hasTizen() {
     return !!(window.tizen && window.tizen.application);
+  }
+
+  /* Color keys are not delivered automatically on Tizen. Register the two we
+   * use, and fail quietly on firmware that does not expose the API. */
+  function registerKeys() {
+    var api = window.tizen && window.tizen.tvinputdevice;
+    if (!api) return;
+    var wanted = ["ColorF0Red", "ColorF1Green"];
+    try {
+      var supported = null;
+      if (api.getSupportedKeys) supported = api.getSupportedKeys();
+      var keys = supported ? wanted.filter(function (name) {
+        return supported.indexOf(name) >= 0;
+      }) : wanted;
+      if (!keys.length) return;
+      if (api.registerKeyBatch) {
+        api.registerKeyBatch(keys, function () {}, function () {});
+      } else if (api.registerKey) {
+        keys.forEach(function (name) {
+          try { api.registerKey(name, function () {}, function () {}); } catch (e) {}
+        });
+      }
+    } catch (e) { /* older firmware */ }
   }
 
   function two(n) { return n < 10 ? "0" + n : String(n); }
@@ -568,35 +602,14 @@
     return THEMES[0];
   }
 
-  function hexToRgba(hex, alpha) {
-    var value = String(hex || "#5A7CFF").replace("#", "");
-    if (value.length === 3) value = value[0] + value[0] + value[1] + value[1] + value[2] + value[2];
-    var n = parseInt(value, 16);
-    if (isNaN(n)) return "rgba(90,124,255," + alpha + ")";
-    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
-  }
-
-  function brandColor(name) {
-    var brand = brandFor(name);
-    if (brand && brand.color) return brand.color;
-    return "#5A7CFF";
-  }
-
-  function setGlow(app) {
-    // Static glow only: tinting it per app repaints a 900x340 layer on every
-    // keypress, which cost ~15 fps on this set.
-    if (true) return;
-    if (!el.glow) return;
-    var color = app ? brandColor(app.name) : "#5A7CFF";
-    el.glow.style.background = "radial-gradient(ellipse at 50% 100%, " +
-      hexToRgba(color, app ? 0.20 : 0.10) + ", transparent 66%)";
-  }
-
   function applyTheme() {
     var theme = themeFor(store.theme);
     state.columns = theme.columns;
     el.stage.className = "stage" + (theme.aurora ? " aurora" : "");
     el.grid.style.gridTemplateColumns = "repeat(" + theme.columns + ", 190px)";
+    // Columns changed: the sticky plates must be allowed to re-measure.
+    if (el.dockPlate) el.dockPlate._tile = null;
+    if (el.gridPlate) el.gridPlate._tile = null;
     saveStore();
   }
 
@@ -680,10 +693,15 @@
 
   function resolveDock(apps, ids) {
     var byId = {};
-    apps.forEach(function (a) { byId[a.id] = a; });
+    var visible = {};
+    curatedApps(apps).forEach(function (app) {
+      byId[app.id] = app;
+      visible[app.id] = true;
+    });
     var picked = [];
     (ids || []).forEach(function (id) {
-      if (byId[id] && picked.indexOf(byId[id]) < 0 && !blockedOnHome(byId[id])) picked.push(byId[id]);
+      if (byId[id] && visible[id] && picked.indexOf(byId[id]) < 0 &&
+          !blockedOnHome(byId[id])) picked.push(byId[id]);
     });
     return picked.slice(0, MAX_DOCK);
   }
@@ -696,17 +714,18 @@
   }
 
   function defaultDock(apps) {
+    var visible = curatedApps(apps);
     var chosen = [];
     DEFAULT_IDS.forEach(function (id, index) {
-      var hit = findById(apps, id) || findByExactName(apps, DEFAULT_NAMES[index]);
+      var hit = findById(visible, id) || findByExactName(visible, DEFAULT_NAMES[index]);
       if (hit && chosen.indexOf(hit) < 0) chosen.push(hit);
     });
 
-    // Fill any remaining slots with the top consumer apps (alphabetical:
-    // apps arrive pre-sorted). The gear is not a dock tile.
-    apps.forEach(function (app) {
+    // Fill remaining slots only from the same curated set that Edit Home
+    // shows. This keeps every dock tile removable. The gear is not a dock tile.
+    visible.forEach(function (app) {
       if (chosen.length < MAX_DOCK && chosen.indexOf(app) < 0 &&
-          !blockedOnHome(app) && isConsumer(app)) chosen.push(app);
+          app.id !== SETTINGS_APP && !blockedOnHome(app)) chosen.push(app);
     });
     return chosen.slice(0, MAX_DOCK);
   }
@@ -760,11 +779,6 @@
       gear.alt = "";
       gear.src = "icons/gear.svg";
       node.appendChild(gear);
-    } else if (app.id === "__toggle") {
-      var more = document.createElement("div");
-      more.className = "mark";
-      more.textContent = "⋯";
-      node.appendChild(more);
     } else if (brand && brand.card) {
       // A brand whose TV icon is a generic placeholder (YouTube on this firmware).
       var card = document.createElement("img");
@@ -815,9 +829,7 @@
 
     var label = document.createElement("div");
     label.className = "name";
-    label.textContent = app.id === "__toggle" && app.count
-      ? app.name + " (" + app.count + ")"
-      : labelFor(app);
+    label.textContent = labelFor(app);
     node.appendChild(label);
 
     if (store.dock.indexOf(app.id) >= 0) node.className += " on-home";
@@ -826,6 +838,7 @@
 
   function renderUtils() {
     el.utils.innerHTML = "";
+    el.utils._chipIndex = -1;
     utils.forEach(function (util, index) {
       var node = document.createElement("div");
       node.className = "util";
@@ -848,72 +861,17 @@
     });
   }
 
-  function railItems() {
-    function hdmiStatus(n) {
-      if (state.videoSources === null) return "Checking…";
-      for (var i = 0; i < state.videoSources.length; i++) {
-        var source = state.videoSources[i] || {};
-        if (String(source.type || "").toUpperCase() !== "HDMI") continue;
-        var number = String(source.number || source.name || "").replace(/\D/g, "");
-        if (number === String(n)) return "Connected";
-      }
-      return "Not connected";
-    }
-    return [
-      { key: "wifi", label: "Wi-Fi", sub: state.network === "WIFI" && state.wifiStatus !== "OFF" ? (state.wifiSsid || "Connected") : (state.network === "ETHERNET" ? "Ethernet" : "No network"), up: (state.network === "WIFI" && state.wifiStatus !== "OFF") || state.network === "ETHERNET" },
-      { key: "hdmi1", label: "HDMI 1", sub: hdmiStatus(1), up: hdmiStatus(1) === "Connected" },
-      { key: "hdmi2", label: "HDMI 2", sub: hdmiStatus(2), up: hdmiStatus(2) === "Connected" },
-      { key: "hdmi3", label: "HDMI 3", sub: hdmiStatus(3), up: hdmiStatus(3) === "Connected" },
-      { key: "hdmi4", label: "HDMI 4", sub: hdmiStatus(4), up: hdmiStatus(4) === "Connected" },
-      { key: "livetv", label: "TV", sub: "Tuner" },
-      { key: "ambient", label: "Ambient", sub: "Art" }
-    ];
-  }
-
-  function renderRail() {
-    el.rail.innerHTML = "";
-    railItems().forEach(function (item, index) {
-      var node = document.createElement("div");
-      node.className = "pill" + (item.up ? " connected" : "");
-      node.setAttribute("data-index", index);
-
-      var chip = document.createElement("span");
-      chip.className = "chip";
-      node.appendChild(chip);
-
-      if (item.key === "wifi") {
-        var ico = document.createElement("img");
-        ico.className = "rail-ico" + (item.up ? "" : " off");
-        ico.alt = "";
-        ico.src = item.up ? "icons/wifi-on.svg" : "icons/wifi-off.svg";
-        node.appendChild(ico);
-      } else {
-        var dot = document.createElement("span");
-        dot.className = "dot" + (item.up ? "" : " off");
-        node.appendChild(dot);
-      }
-
-      var text = document.createElement("span");
-      text.textContent = item.sub ? item.label + " · " + item.sub : item.label;
-      node.appendChild(text);
-
-      el.rail.appendChild(node);
-    });
-  }
-
   function readNetwork() {
+    if (document.visibilityState && document.visibilityState !== "visible") return;
     if (!(window.tizen && window.tizen.systeminfo)) return;
     try {
       window.tizen.systeminfo.getPropertyValue("NETWORK", function (net) {
         state.network = (net && net.networkType) || "";
-        renderRail();
-        if (state.zone === "rail") paintFocus();
+        if (state.controlsOpen) renderControls();
       }, function () { /* read-only probe; ignore */ });
       window.tizen.systeminfo.getPropertyValue("WIFI_NETWORK", function (wifi) {
         state.wifiStatus = (wifi && wifi.status) || "";
         state.wifiSsid = (wifi && (wifi.ssid || wifi.networkName || wifi.name)) || "";
-        renderRail();
-        if (state.zone === "rail") paintFocus();
         if (state.controlsOpen) renderControls();
       }, function () { /* no ssid */ });
       readVideoSources();
@@ -925,16 +883,14 @@
     try {
       window.tizen.systeminfo.getPropertyValue("VIDEOSOURCE", function (info) {
         state.videoSources = (info && info.connected) || [];
-        renderRail();
-        if (state.zone === "rail") paintFocus();
         if (state.controlsOpen) renderControls();
-      }, function () { state.videoSources = null; renderRail(); });
+      }, function () { state.videoSources = null; });
     } catch (e) { state.videoSources = null; }
   }
 
   function renderDock() {
     el.dock.innerHTML = "";
-    el.dock.hidden = !state.dock.length;
+    el.dock.hidden = state.view === "grid" || !state.dock.length;
     state.dock.forEach(function (app, index) {
       el.dock.appendChild(tile(app, index));
     });
@@ -945,17 +901,13 @@
 
   function renderGrid() {
     el.grid.innerHTML = "";
+    el.grid.hidden = state.view !== "grid";
     state.grid.forEach(function (app, index) {
       el.grid.appendChild(tile(app, index));
     });
     el.gridPlate = document.createElement("div");
     el.gridPlate.className = "plate";
     el.grid.appendChild(el.gridPlate);
-  }
-
-  function clearFocus() {
-    var nodes = document.querySelectorAll(".tile.focus, .util.focus");
-    for (var i = 0; i < nodes.length; i++) nodes[i].className = nodes[i].className.replace(/\s*focus/g, "");
   }
 
   function movePlate(plate, tile) {
@@ -1026,16 +978,12 @@
   }
 
   function paintFocus() {
-    setGlow(null);
-
     if (state.view === "grid") {
       var gridNodes = el.grid.querySelectorAll(".tile");
       setFocusedTile(gridNodes[state.gridIndex]);
       movePlate(el.gridPlate, gridNodes[state.gridIndex]);
       movePlate(el.dockPlate, null);
       setChips(el.utils, -1);
-      setChips(el.rail, -1);
-      var app = state.grid[state.gridIndex];
       setStack(el.eyebrowStack, state.editing ? "edit" : "apps");
       showTitle("grid", state.grid.map(function (a) { return labelFor(a); }),
         state.gridIndex);
@@ -1044,27 +992,11 @@
       return;
     }
 
-    if (state.zone === "rail") {
-      setFocusedTile(null);
-      movePlate(el.dockPlate, null);
-      movePlate(el.gridPlate, null);
-      setChips(el.utils, -1);
-      setChips(el.rail, -1);
-      setChips(el.rail, state.railIndex);
-      var item = railItems()[state.railIndex];
-      setStack(el.eyebrowStack, "quick");
-      showTitle("rail", railItems().map(function (r) { return r.label; }), state.railIndex);
-      setStack(el.subStack, "quick");
-      return;
-    }
-
     if (state.zone === "utils") {
       setFocusedTile(null);
       movePlate(el.dockPlate, null);
       movePlate(el.gridPlate, null);
-      setChips(el.rail, -1);
       setChips(el.utils, state.utilIndex);
-      var util = utils[state.utilIndex];
       setStack(el.eyebrowStack, "controls");
       showTitle("utils", utils.map(function (u) { return u.label; }), state.utilIndex);
       setStack(el.subStack, "control");
@@ -1076,9 +1008,6 @@
     movePlate(el.dockPlate, dockNodes[state.dockIndex]);
     movePlate(el.gridPlate, null);
     setChips(el.utils, -1);
-    setChips(el.rail, -1);
-    var current = state.dock[state.dockIndex];
-    setGlow(current);
     setStack(el.eyebrowStack, state.reordering ? "reorder" : "apps");
     showTitle("dock", state.dock.length
       ? state.dock.map(function (a) { return labelFor(a); })
@@ -1089,6 +1018,11 @@
   function scrollGrid() {
     var row = Math.floor(state.gridIndex / state.columns);
     var offset = Math.max(0, (row - 2) * ROW_H);
+    var rows = Math.ceil(state.grid.length / state.columns);
+    var contentHeight = rows * ROW_H;
+    var viewport = (el.gridViewport && el.gridViewport.clientHeight) || 720;
+    var maxOffset = Math.max(0, contentHeight - viewport);
+    offset = Math.min(offset, maxOffset);
     el.grid.style.transform = offset ? "translateY(-" + offset + "px)" : "";
   }
 
@@ -1170,25 +1104,15 @@
   }
 
   function activate() {
+    if (state.loading) return;
     if (state.view === "grid") {
       var app = state.grid[state.gridIndex];
-      if (!state.grid.length) { paintFocus(); return; }
+      if (!state.grid.length) { refreshApps(); return; }
       if (state.editing) { toggleHome(app); return; }
       launch(app);
       return;
     }
-    if (state.zone === "rail") {
-      var rail = railItems()[state.railIndex];
-      if (rail.key === "wifi") { launch({ id: NETWORK_SETTINGS, name: "Wi-Fi" }); return; }
-      if (rail.key === "ambient") { launch({ id: "org.tizen.ambientapp", name: "Ambient" }); return; }
-      if (rail.key === "livetv") { launch({ id: LIVETV_APP, name: "TV" }); return; }
-      if (rail.key.indexOf("hdmi") === 0) {
-        switchSource("HDMI" + rail.key.slice(4));
-        return;
-      }
-      launch({ id: SOURCE_APP, name: "Sources" });
-      return;
-    }
+    if (!state.apps.length) { refreshApps(); return; }
 
     if (state.zone === "utils") {
       var util = utils[state.utilIndex];
@@ -1204,13 +1128,14 @@
   }
 
   function showGrid(editing) {
+    clearHold();
+    state.modalAction = null;
     state.reordering = false;
     state.view = "grid";
     state.editing = !!editing;
     state.grid = visibleApps();
     state.gridIndex = 0;
     el.dock.hidden = true;
-    el.rail.hidden = true;
     el.grid.hidden = false;
     el.grid.style.transform = "";
     renderGrid();
@@ -1218,12 +1143,14 @@
   }
 
   function showHome() {
+    clearHold();
+    state.modalAction = null;
     state.view = "home";
     state.editing = false;
     state.zone = "dock";
+    state.dockIndex = Math.min(state.dockIndex, Math.max(0, state.dock.length - 1));
     el.grid.hidden = true;
     el.dock.hidden = !state.dock.length;
-    el.rail.hidden = true;
     el.grid.style.transform = "";
     paintFocus();
   }
@@ -1236,6 +1163,7 @@
 
   // ---------------------------------------------------------------- keys
   function move(key) {
+    if (state.loading) return;
     if (state.reordering) {
       if (key === 37 && state.dockIndex > 0) {
         var left = state.dock[state.dockIndex - 1];
@@ -1280,14 +1208,6 @@
       return;
     }
 
-    if (state.zone === "rail") {
-      if (key === 37) state.railIndex = Math.max(0, state.railIndex - 1);
-      if (key === 39) state.railIndex = Math.min(railItems().length - 1, state.railIndex + 1);
-      if (key === 38) state.zone = "dock";
-      paintFocus();
-      return;
-    }
-
     if (key === 37) state.dockIndex = Math.max(0, state.dockIndex - 1);
     if (key === 39) state.dockIndex = Math.min(Math.max(0, state.dock.length - 1), state.dockIndex + 1);
     if (key === 38) {
@@ -1314,6 +1234,7 @@
 
   function cancelReorder() {
     if (!state.reordering) return;
+    clearHold();
     state.reordering = false;
     if (state.reorderOriginal) {
       store.dock = state.reorderOriginal.slice();
@@ -1323,8 +1244,30 @@
     paintFocus();
   }
 
+  /* A transport-independent "OK is down" latch. keyCode 13 activation is owned
+   * by keyup, so it does not matter whether Tizen sets KeyboardEvent.repeat. */
+  function beginOk() {
+    if (state.okDown) return false;
+    state.okDown = true;
+    return true;
+  }
+
+  function endOk() {
+    state.okDown = false;
+  }
+
+  function clearHold() {
+    clearTimeout(state.holdTimer);
+    state.holdTimer = null;
+    state.holdFired = false;
+  }
+
   function onKeyDown(event) {
     var key = event.keyCode;
+    if (state.loading) {
+      if (key === 13) event.preventDefault();
+      return;
+    }
 
     if (state.wallOpen) {
       if (key === 37) { wallMove(-1); event.preventDefault(); return; }
@@ -1333,13 +1276,19 @@
       if (key === 40) { wallMove(6); event.preventDefault(); return; }
       if (key === 13) {
         event.preventDefault();
-        // A held OK sends repeat keydowns while the picker is still open, so
-        // only a fresh press may activate. The flag keeps the matching keyup
-        // from falling through to activate() behind the just-closed modal.
-        if (!event.repeat) { state.suppressActivate = true; wallActivate(); }
+        // Only the first keydown of a physical press records the action.
+        // Repeated keydowns are ignored, and the matching keyup performs it.
+        if (beginOk()) state.modalAction = "wall";
         return;
       }
-      if (key === 10009 || key === 27) { closeWallPicker(); event.preventDefault(); return; }
+      if (key === 10009 || key === 27) {
+        if (state.okDown) state.suppressActivate = true;
+        state.modalAction = null;
+        endOk();
+        closeWallPicker();
+        event.preventDefault();
+        return;
+      }
       event.preventDefault(); return;
     }
 
@@ -1348,34 +1297,36 @@
       if (key === 40) { controlsMove(1); event.preventDefault(); return; }
       if (key === 13) {
         event.preventDefault();
-        // Same guard as the wallpaper picker: a held OK sends repeats while
-        // the popover is open (family-carousel keeps it open), so only a
-        // fresh press may activate. The flag stops the matching keyup from
-        // activating the screen behind the closing popover.
-        if (!event.repeat) { state.suppressActivate = true; controlsActivate(); }
+        if (beginOk()) state.modalAction = "controls";
         return;
       }
-      if (key === 10009 || key === 27) { closeControls(); event.preventDefault(); return; }
+      if (key === 10009 || key === 27) {
+        if (state.okDown) state.suppressActivate = true;
+        state.modalAction = null;
+        endOk();
+        closeControls();
+        event.preventDefault();
+        return;
+      }
       event.preventDefault(); return;
     }
 
     if (key === 13) {
       event.preventDefault();
-      // A fresh press clears a stale suppression flag (for example one left
-      // behind by a dropped keyup). Repeats belong to the original press and
-      // must not clear it, or a held OK started in a modal would leak through.
-      if (!event.repeat) state.suppressActivate = false;
+      var fresh = beginOk();
       if (state.reordering) {
+        if (!fresh) return;
         state.suppressActivate = true;
         lockReorder();
         return;
       }
-      if (event.repeat) {
+      if (!fresh) {
+        // A held OK on the dock is the reorder gesture; repeats never lock.
         if (state.view === "home" && state.zone === "dock") enterReorder();
         return;
       }
-      state.holdFired = false;
-      clearTimeout(state.holdTimer);
+      state.suppressActivate = false;
+      clearHold();
       state.holdTimer = setTimeout(function () {
         if (state.view === "home" && state.zone === "dock") {
           state.holdFired = true;
@@ -1387,6 +1338,10 @@
 
     if (key === 10009) {
       event.preventDefault();
+      if (state.okDown) state.suppressActivate = true;
+      state.modalAction = null;
+      endOk();
+      clearHold();
       if (state.reordering) cancelReorder(); else back();
       return;
     }
@@ -1397,6 +1352,20 @@
   function onKeyUp(event) {
     if (event.keyCode !== 13) return;
     clearTimeout(state.holdTimer);
+    state.holdTimer = null;
+    endOk();
+    if (state.modalAction) {
+      var action = state.modalAction;
+      state.modalAction = null;
+      if (action === "wall" && state.wallOpen) wallActivate();
+      else if (action === "controls" && state.controlsOpen) controlsActivate();
+      event.preventDefault();
+      return;
+    }
+    if (state.wallOpen || state.controlsOpen) {
+      event.preventDefault();
+      return;
+    }
     if (state.suppressActivate) {
       state.suppressActivate = false;
       event.preventDefault();
@@ -1411,11 +1380,27 @@
   // ---------------------------------------------------------------- clock
   function tick() {
     var now = new Date();
-    el.time.textContent = two(now.getHours()) + ":" + two(now.getMinutes());
+    try {
+      el.time.textContent = now.toLocaleTimeString(undefined, {
+        hour: "2-digit", minute: "2-digit"
+      });
+    } catch (e) {
+      el.time.textContent = two(now.getHours()) + ":" + two(now.getMinutes());
+    }
     el.date.textContent = now.toLocaleDateString(undefined, {
       weekday: "long", day: "numeric", month: "long"
     });
     if (el.greeting) el.greeting.textContent = greetingFor(now.getHours());
+  }
+
+  function startClock() {
+    tick();
+    var now = new Date();
+    var untilMinute = 60000 - (now.getSeconds() * 1000 + now.getMilliseconds());
+    setTimeout(function () {
+      tick();
+      setInterval(tick, 60000);
+    }, Math.max(1000, untilMinute));
   }
 
   // ---------------------------------------------------------------- boot
@@ -1427,45 +1412,28 @@
   }
 
 
-  /* What a person should see in All apps. Everything else stays installed and
-   * reachable behind the "Show all" tile. */
-  var USER_IDS = [
-    "org.tizen.netflix-app", "org.tizen.primevideo", "9Ur5IzDKqV.TizenYouTube",
-    "com.samsung.tv.cobalt-yt", "com.samsung.tv.cobalt-ytkids", "com.samsung.tv.cobalt-yttv",
-    "rJeHak5zRg.Spotify", "kIciSQlYEM.plex", "CXNLCPYe82.dstvnow",
-    "org.tizen.globoplayapp", "com.samsung.tv.cobalt-gpm",
-    "org.tizen.browser", "com.samsung.tv.gallery", "org.volt.apps",
-    "com.samsung.tv.coba.livetv", "com.samsung.tv.coba.source", "com.samsung.tv.ambientapp",
-    "com.samsung.tv.music-flex", "com.samsung.tv.mycontents",
-    "org.tizen.ScreenMirroring-app-tv", "org.tizen.remotepc"
-  ];
-
-  /* When a brand appears twice (Prime Video + its dummy, YouTube + the Cobalt
-   * shell), keep the Tizen app id and drop the wrapper. */
-  var PREFERRED_IDS = {
-    "netflix": "org.tizen.netflix-app",
-    "youtube": "9Ur5IzDKqV.TizenYouTube",
-    "prime video": "org.tizen.primevideo",
-    "spotify": "rJeHak5zRg.Spotify",
-    "plex": "kIciSQlYEM.plex",
-    "globoplay": "org.tizen.globoplayapp"
-  };
-
-  /* Only streaming brands get a name-based pass. Samsung's own apps are matched
-   * by exact id, because names like "Apps" and "Ambient" also belong to a dozen
-   * internal components. */
-  /* Brands the viewer actually uses. Other store apps still pass the
-   * non-Samsung rule below, so a future Disney+ install shows up anyway. */
-  var BRAND_PREFIXES = [
-    "netflix", "youtube", "prime video", "spotify", "plex", "dstv"
-  ];
-
   /* Samsung apps worth keeping in All apps. Everything else Samsung ships is
-   * hidden behind the "Show all apps" tile. */
-  var SAMSUNG_KEEP = [
+   * hidden; there is no "Show all" escape hatch in the UI. Apple TV and Browser
+   * are deliberately kept so a viewer can manage them in Edit Home. */
+  var KEEP_IDS = [
+    "com.samsung.tv.aria-video",  // Apple TV
+    "org.tizen.browser",          // Browser
     "com.samsung.tv.gallery",
     "org.tizen.ambientapp",
     "com.samsung.tv.coba.livetv"
+  ];
+
+  /* Only these exact package ids are treated as duplicates. Do not infer this
+   * from a name prefix: YouTube TV, YouTube Kids and the Cobalt shells are
+   * different apps. */
+  var DUPLICATE_IDS = {
+    "com.samsung.tv.cobalt-yt": "9Ur5IzDKqV.TizenYouTube"
+  };
+
+  /* Streaming brands that must survive a dotted-id filter. Other store apps
+   * still pass the non-Samsung rule below, so a future install shows up. */
+  var CURATED_BRAND_PREFIXES = [
+    "netflix", "youtube", "prime video", "spotify", "plex", "dstv"
   ];
 
   /* Samsung components that use store-style package ids and must not be
@@ -1477,6 +1445,7 @@
     "XPkceUl3N4.UsbCamApp",
     "WykOS4t4F0.cmsWebApp",
     "jPPp4KCHp4.emanual",
+    "oKZtnuTBW8.emanual",
     "Oxv5Tb6i2d.SmartTV",
     "tv6pbVMQFF.PrivacyChoices",
     "yL49PNFmjW.service",
@@ -1491,7 +1460,7 @@
     if (app.id === SELF || app.id === "tvunlock01.Peregrine") return false;
     if (/-dummy$/.test(app.id)) return false;
     if (HIDE_IDS.indexOf(app.id) >= 0) return false;
-    if (SAMSUNG_KEEP.indexOf(app.id) >= 0) return true;
+    if (KEEP_IDS.indexOf(app.id) >= 0) return true;
 
     var name = String(app.name || "").toLowerCase();
     if (/(test|suite|sample|demo)/i.test(name)) return false;
@@ -1500,8 +1469,8 @@
     if (/(daemon|framework|protocol|manager|support|hotel|preview|continuewatching|ep-|ewbs|p2p-|csapi|ug-|tvs-lite|agent|provider|panel|service)/i
         .test(app.id + " " + name)) return false;
 
-    for (var i = 0; i < BRAND_PREFIXES.length; i++) {
-      if (name.indexOf(BRAND_PREFIXES[i]) === 0) return true;
+    for (var i = 0; i < CURATED_BRAND_PREFIXES.length; i++) {
+      if (name.indexOf(CURATED_BRAND_PREFIXES[i]) === 0) return true;
     }
 
     // Everything not shipped by Samsung is an app the viewer installed.
@@ -1510,38 +1479,24 @@
     return true;
   }
 
-  function brandKey(name) {
-    var value = String(name || "").toLowerCase();
-    for (var i = 0; i < BRAND_PREFIXES.length; i++) {
-      if (value.indexOf(BRAND_PREFIXES[i]) === 0) return BRAND_PREFIXES[i];
-    }
-    return null;
-  }
-
   function dedupeBrands(list) {
     var available = {};
     list.forEach(function (app) { available[app.id] = true; });
-    var chosen = {};
     var out = [];
     list.forEach(function (app) {
-      var key = brandKey(app.name);
-      if (!key) { out.push(app); return; }
-      var preferred = PREFERRED_IDS[key];
-      if (preferred && available[preferred]) {
-        if (app.id === preferred) out.push(app);
-        return;
-      }
-      if (chosen[key]) return;
-      chosen[key] = true;
+      var preferred = DUPLICATE_IDS[app.id];
+      if (preferred && available[preferred]) return;
       out.push(app);
     });
     return out;
   }
 
+  function curatedApps(apps) {
+    return dedupeBrands((apps || []).filter(isCurated));
+  }
+
   function visibleApps() {
-    // Only curated, viewer-facing apps. Samsung's internals are never listed;
-    // there is no "show all" escape hatch in the UI.
-    return dedupeBrands(state.apps.filter(isCurated));
+    return curatedApps(state.apps);
   }
 
   var APPS_CACHE = "cleanhome.apps.v1";
@@ -1556,8 +1511,13 @@
       var raw = localStorage.getItem(APPS_CACHE);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.apps) || !parsed.apps.length) return null;
-      return parsed;
+      if (!parsed || typeof parsed.t !== "number" || !isFinite(parsed.t) ||
+          !Array.isArray(parsed.apps)) return null;
+      var apps = parsed.apps.filter(function (app) {
+        return app && typeof app.id === "string" && typeof app.name === "string";
+      });
+      if (!apps.length) return null;
+      return { t: parsed.t, apps: apps };
     } catch (e) { return null; }
   }
 
@@ -1572,29 +1532,48 @@
       if (isConsumer(app)) apps.push({ id: app.id, name: app.name, iconPath: app.iconPath });
     });
     apps.sort(function (a, b) {
-      return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+      return String(a.name || "").localeCompare(String(b.name || ""));
     });
     return apps;
   }
 
+  function clampIndexes() {
+    state.gridIndex = Math.min(state.gridIndex, Math.max(0, state.grid.length - 1));
+    state.dockIndex = Math.min(state.dockIndex, Math.max(0, state.dock.length - 1));
+    state.utilIndex = Math.min(state.utilIndex, Math.max(0, utils.length - 1));
+  }
+
   function adopt(apps) {
-    if (!store.allReset) {
-      store.showAll = false;
-      store.allReset = true;
-      saveStore();
-    }
     state.apps = apps;
     state.grid = visibleApps();
+
+    if (!apps.length) {
+      // A successful empty response must not seed the dock. If it was a
+      // transient TV response, the next real list can still use defaultDock().
+      state.dock = [];
+      state.grid = [];
+      state.gridIndex = 0;
+      state.dockIndex = 0;
+      el.empty.hidden = false;
+      el.emptyText.textContent = "The TV returned an empty app list.";
+      if (el.emptyHint) el.emptyHint.hidden = false;
+      renderUtils();
+      renderDock();
+      renderGrid();
+      paintFocus();
+      return;
+    }
 
     if (store.seeded && store.dockOrder) {
       state.dock = resolveDock(apps, store.dock);
       // Stale-seed recovery: a first-run seed can pin ids the real list
-      // cannot resolve (e.g. demo apps adopted before the TV responded). If
-      // almost nothing resolved and any pinned id is gone, fall back to the
-      // default dock. An intentional minimal dock of installed apps (every
-      // id resolvable) is never touched.
+      // cannot resolve (e.g. demo apps adopted before the TV responded). Fall
+      // back to the default dock when nothing survived, or when the dock is
+      // nearly empty and at least one pinned id is gone.
       var stale = (store.dock || []).some(function (id) { return !findById(apps, id); });
-      if (state.dock.length < 2 && stale) state.dock = defaultDock(apps);
+      if (!state.dock.length || (state.dock.length < 2 && stale)) {
+        state.dock = defaultDock(apps);
+      }
       if (!store.liveTvInDock) {
         var live = findById(apps, "com.samsung.tv.coba.livetv");
         var gear = findById(apps, SETTINGS_APP);
@@ -1617,10 +1596,9 @@
     state.dock = state.dock.filter(function (a) { return a.id !== SETTINGS_APP; });
     store.dock = state.dock.map(function (a) { return a.id; });
     saveStore();
+    clampIndexes();
 
-    el.empty.hidden = apps.length > 0;
-    if (!apps.length) el.emptyText.textContent = "The TV returned an empty app list.";
-
+    el.empty.hidden = true;
     renderUtils();
     renderDock();
     renderGrid();
@@ -1628,19 +1606,44 @@
   }
 
   function fetchApps() {
-    window.tizen.application.getAppsInfo(function (list) {
-      var apps = prepareApps(list || []);
-      writeAppsCache(apps);
-      adopt(apps);
-    }, function (err) {
+    if (state.fetching) return;
+    state.fetching = true;
+    try {
+      window.tizen.application.getAppsInfo(function (list) {
+        state.fetching = false;
+        state.loading = false;
+        var apps = prepareApps(list || []);
+        writeAppsCache(apps);
+        adopt(apps);
+      }, function (err) {
+        state.fetching = false;
+        state.loading = false;
+        if (state.apps.length) {
+          toast("Could not refresh apps: " +
+            (err && err.message ? err.message : "unknown error"));
+          return;
+        }
+        el.empty.hidden = false;
+        if (el.emptyHint) el.emptyHint.hidden = false;
+        el.emptyText.textContent = "Could not read the app list: " +
+          (err && err.message ? err.message : "unknown error");
+      });
+    } catch (e) {
+      state.fetching = false;
+      state.loading = false;
+      if (state.apps.length) {
+        toast("Could not refresh apps.");
+        return;
+      }
       el.empty.hidden = false;
-      el.emptyText.textContent = "Could not read the app list: " +
-        (err && err.message ? err.message : "unknown error");
-    });
+      if (el.emptyHint) el.emptyHint.hidden = false;
+      el.emptyText.textContent = "Could not read the app list.";
+    }
   }
 
   function refreshApps() {
     if (!hasTizen()) { toast("Preview: refresh apps"); return; }
+    if (state.fetching) { toast("Still loading apps…"); return; }
     toast("Refreshing apps…");
     setTimeout(fetchApps, 150);
   }
@@ -1665,8 +1668,11 @@
     // would be persisted and only partially resolve against the real list.
     // Show a loading state, let the first frames paint, then fetch; the TV's
     // app enumeration is slow and can monopolize the UI thread for seconds.
+    state.loading = true;
+    renderUtils();
     el.empty.hidden = false;
     el.emptyText.textContent = "Loading apps…";
+    if (el.emptyHint) el.emptyHint.hidden = true;
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         setTimeout(fetchApps, 400);
@@ -1675,11 +1681,10 @@
   }
 
   window.addEventListener("load", function () {
+    registerKeys();
     applyTheme();
     fit();
-    tick();
-    setInterval(tick, 15000);
-    renderRail();
+    startClock();
     loadApps();
     // Catalog and device status are local/async; let the first launcher frame
     // paint before doing any background work.
@@ -1691,11 +1696,10 @@
     // visibilitychange re-check and the explicit Refresh control instead.
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState !== "visible") return;
+      if (state.fetching) return;
       var c = readAppsCache();
       if (c && Date.now() - c.t > VISIBLE_REFRESH_MS) setTimeout(fetchApps, 1500);
-      if (el.wallpaper && el.wallpaper.classList.contains("on")) {
-        el.wallpaper.play().catch(function () {});
-      }
+      if (el.wallpaper && el.wallpaper.classList.contains("on")) playWallpaper();
     });
   });
 

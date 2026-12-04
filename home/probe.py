@@ -23,6 +23,12 @@ OPTIONAL_VCONF = (
     "db/appfw/startup_appid",
     "db/menu/smart_hub/ontvsetting/auto_start",
 )
+# Persist only facts needed for diagnosis; never identity/MAC/IP/DUID fields.
+API_DEVICE_FIELDS = (
+    "modelName", "model", "firmwareVersion", "OS", "resolution",
+    "networkType", "countryCode", "description", "type", "Language",
+)
+API_TOP_FIELDS = ("name", "type", "version", "remote")
 
 
 class ProbeError(RuntimeError):
@@ -52,6 +58,25 @@ def sha256(path: Path) -> str:
 def _write_json(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def public_api_summary(api: dict) -> dict:
+    """Reduce api/v2 to the device facts this project needs.
+
+    The raw response also carries DUID/UUID, IP, SSID and MAC-like fields; a
+    recovery snapshot must not become an identity dump.
+    """
+    device = api.get("device") if isinstance(api, dict) else {}
+    device = device if isinstance(device, dict) else {}
+    summary = {
+        "device": {
+            key: device[key] for key in API_DEVICE_FIELDS if key in device
+        }
+    }
+    for key in API_TOP_FIELDS:
+        if isinstance(api, dict) and key in api:
+            summary[key] = api[key]
+    return summary
 
 
 def _file_hashes(root: Path) -> dict[str, dict]:
@@ -108,21 +133,29 @@ def collect(
     database = db_dir / "app-context.db"
     adapter.pull(DB_PATH, database)
     pulled_sidecars = []
+    sidecar_errors = []
     for suffix in DB_SIDECARS:
         target = db_dir / ("app-context.db" + suffix)
         try:
             adapter.pull(DB_PATH + suffix, target)
             pulled_sidecars.append(suffix)
         except Exception:
-            continue
+            sidecar_errors.append(suffix)
 
     with schema.open_readonly(database) as connection:
         integrity = schema.integrity_check(connection)
+        journal_mode = str(
+            connection.execute("PRAGMA journal_mode").fetchone()[0]
+        ).lower()
         report = baseline.build_baseline(connection, facts, app_id=app_id)
         schema_dump = {
             table: schema.columns(connection, table)
             for table in schema.table_names(connection)
         }
+    if journal_mode == "wal" and "-wal" in sidecar_errors:
+        raise ProbeError(
+            "database is in WAL mode but the -wal sidecar could not be captured"
+        )
 
     baseline.write_baseline(out / "baseline.json", report)
     _write_json(db_dir / "schema.json", schema_dump)
@@ -149,7 +182,7 @@ def collect(
         vconf[key] = value or None
     _write_json(out / "vconf.json", vconf)
 
-    _write_json(out / "tv" / "api-v2.json", api)
+    _write_json(out / "tv" / "api-v2.json", public_api_summary(api))
     app_list = str(adapter.app_list()).strip()
     if app_list:
         (out / "tv" / "app-list.txt").write_text(app_list + "\n", encoding="utf-8")
@@ -174,6 +207,7 @@ def collect(
 
     manifest = {
         "schema_version": 1,
+        "checksum_version": 2,
         "tool": "cleanhome-home",
         "tool_version": __version__,
         "captured_utc": datetime.now(timezone.utc).isoformat(),
@@ -184,6 +218,7 @@ def collect(
             "integrity": integrity,
             "schema_hash": report["schema_hash"],
             "sidecars": pulled_sidecars,
+            "sidecar_errors": sidecar_errors,
             "home_rule": guards.select_home_rule(report),
         },
         "vconf": vconf,
@@ -198,8 +233,34 @@ def collect(
     return manifest
 
 
+def _safe_relative(value: str) -> bool:
+    path = Path(str(value))
+    return bool(value) and not path.is_absolute() and ".." not in path.parts
+
+
+def _read_sums(path: Path) -> tuple[dict[str, str], list[str]]:
+    """Parse a SHA256SUMS file. Returns (entries, problems)."""
+    entries: dict[str, str] = {}
+    problems: list[str] = []
+    if not path.is_file():
+        return entries, [f"missing {path}"]
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2 or len(parts[0]) != 64:
+            problems.append(f"{path.name}:{number}: malformed checksum line")
+            continue
+        digest, relative = parts[0].lower(), parts[1].lstrip("*").strip()
+        if not _safe_relative(relative):
+            problems.append(f"{path.name}:{number}: unsafe path {relative!r}")
+            continue
+        entries[relative] = digest
+    return entries, problems
+
+
 def verify_snapshot(out_dir: Path) -> list[str]:
-    """Re-check every recorded hash and the database integrity."""
+    """Re-check the checksum file, every recorded hash, and DB integrity."""
     out = Path(out_dir)
     errors: list[str] = []
     manifest_path = out / "MANIFEST.json"
@@ -210,12 +271,36 @@ def verify_snapshot(out_dir: Path) -> list[str]:
     except (OSError, ValueError) as exc:
         return [f"cannot read manifest: {exc}"]
 
-    for relative, info in (manifest.get("files") or {}).items():
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        errors.append("manifest has no file hashes")
+        files = {}
+    sums, sum_problems = _read_sums(out / "SHA256SUMS")
+    errors.extend(sum_problems)
+    for relative in files:
+        if relative not in sums:
+            errors.append(f"{relative} is not covered by SHA256SUMS")
+    if manifest.get("checksum_version", 1) >= 2 and "MANIFEST.json" not in sums:
+        errors.append("MANIFEST.json is not covered by SHA256SUMS")
+
+    for relative, info in files.items():
+        if not _safe_relative(str(relative)):
+            errors.append(f"unsafe path in manifest: {relative!r}")
+            continue
+        if not isinstance(info, dict):
+            errors.append(f"malformed hash entry: {relative!r}")
+            continue
         path = out / relative
         if not path.is_file():
             errors.append(f"missing file: {relative}")
             continue
         if sha256(path) != info.get("sha256"):
+            errors.append(f"hash mismatch: {relative}")
+    for relative, digest in sums.items():
+        path = out / relative
+        if not path.is_file():
+            errors.append(f"missing checksummed file: {relative}")
+        elif sha256(path) != digest:
             errors.append(f"hash mismatch: {relative}")
 
     database = out / "db" / "app-context.db"

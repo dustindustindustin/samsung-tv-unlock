@@ -163,8 +163,8 @@
       "</div>" +
       '<div class="card" style="margin-top:12px">' +
         '<div class="label">Family photos (optional)</div>' +
-        '<input id="family-dir" class="field" value="' + esc(state.settings.familyDir || "~/Pictures/Clean Home/Family") + '">' +
-        '<p class="hint">Put photos in this folder. They stay on this computer and are packaged only into this TV install; they are never added to Git.</p>' +
+        '<input id="family-dir" class="field" placeholder="Optional: /path/to/photos" value="' + esc(state.settings.familyDir || "") + '">' +
+        '<p class="hint">Leave empty for no family photos. If you enter a folder, its photos stay on this computer and are packaged only into this TV install; they are never added to Git.</p>' +
       "</div>" +
       '<div class="card" style="margin-top:12px">' +
         '<div class="row"><button type="button" class="primary" id="install-btn"' + (state.settings.tvIp ? "" : " disabled") + ">Install Clean Home</button>" +

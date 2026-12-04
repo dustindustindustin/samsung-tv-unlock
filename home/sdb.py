@@ -31,6 +31,18 @@ ALLOWED_VCONF = frozenset(
 ALLOWED_DB_PATHS = frozenset(
     {DB_PATH, *(DB_PATH + suffix for suffix in DB_SIDECARS)}
 )
+FIXED_UID_COMMANDS = frozenset(
+    {"id", "uname${IFS}-m", "cat${IFS}/etc/tizen-release", "duid"}
+)
+ALLOWED_LIST_PATHS = frozenset({"/opt/dbspace", "/opt/dbspace/", DB_PATH})
+_UID_COPY_RE = re.compile(
+    r"^cp\$\{IFS\}(?P<remote>\S+)\$\{IFS\}"
+    + re.escape(STAGE)
+    + r"(?P<name>[A-Za-z0-9_.-]{1,80})$"
+)
+_UID_REMOVE_RE = re.compile(
+    r"^rm\$\{IFS\}-f\$\{IFS\}" + re.escape(STAGE) + r"(?P<name>[A-Za-z0-9_.-]{1,80})$"
+)
 
 
 class SdbError(RuntimeError):
@@ -151,29 +163,41 @@ class Sdb:
     def capability(self) -> str:
         return self._device(["capability"])
 
-    def shell(self, *args: str) -> str:
+    def _shell(self, *args: str) -> str:
         return self._device(["shell", *args])
 
-    def pull(self, remote: str, local: Path) -> None:
+    def _pull(self, remote: str, local: Path) -> None:
         local = Path(local)
         local.parent.mkdir(parents=True, exist_ok=True)
         self._device(["pull", remote, str(local)])
 
-    def push(self, local: Path, remote: str) -> None:
-        self._device(["push", str(Path(local)), remote])
-
     # -- fixed UID-901 read helpers -----------------------------------------
     def _uid(self, command: str) -> str:
         _check_text(command, "uid command")
-        if "${IFS}" not in command and command not in {
-            "id",
-            "uname${IFS}-m",
-            "cat${IFS}/etc/tizen-release",
-            "duid",
-        }:
+        # `${IFS}` is the only shell expansion we generate; reject every other
+        # shell metacharacter so a caller cannot turn a template into a command.
+        probe = command.replace("${IFS}", "")
+        if re.search(r"[;&|<>$()`\\\n\r\x00]", probe):
+            raise SdbError("uid command contains a forbidden shell character")
+
+        allowed = command in FIXED_UID_COMMANDS
+        if command.startswith("vconftool${IFS}get${IFS}"):
+            allowed = command.split("${IFS}")[-1] in ALLOWED_VCONF
+        elif command.startswith("ls${IFS}-l${IFS}"):
+            allowed = command[len("ls${IFS}-l${IFS}"):] in ALLOWED_LIST_PATHS
+        else:
+            match = _UID_COPY_RE.match(command)
+            if match:
+                allowed = match.group("remote") in ALLOWED_DB_PATHS and bool(
+                    STAGE_RE.fullmatch(match.group("name"))
+                )
+            match = _UID_REMOVE_RE.match(command)
+            if match:
+                allowed = bool(STAGE_RE.fullmatch(match.group("name")))
+        if not allowed:
             raise SdbError("uid command is not on the fixed allowlist")
         wrapped = "0 appinstall tpk x.tpk`" + command + "`.tpk"
-        return self.shell(wrapped)
+        return self._shell(wrapped)
 
     def uid_id(self) -> str:
         return self._uid("id")
@@ -206,26 +230,26 @@ class Sdb:
         if remote not in ALLOWED_DB_PATHS:
             raise SdbError(f"database path is not allowlisted: {remote!r}")
         name = self._stage_name(remote)
-        if not STAGE_RE.match(name):
+        if not STAGE_RE.fullmatch(name) or name in {".", ".."} or ".." in name:
             raise SdbError("generated staging name is unsafe")
         self._uid(f"cp${{IFS}}{remote}${{IFS}}{STAGE}{name}")
         return STAGE + name
 
     def uid_remove_stage(self, name: str) -> None:
-        if not STAGE_RE.match(name):
+        if not STAGE_RE.fullmatch(name) or name in {".", ".."} or ".." in name:
             raise SdbError(f"staging name is unsafe: {name!r}")
         self._uid(f"rm${{IFS}}-f${{IFS}}{STAGE}{name}")
 
     def pull_protected(self, remote: str, local: Path) -> None:
         """Pull a protected file, staging a UID-901 copy if direct pull fails."""
         try:
-            self.pull(remote, local)
+            self._pull(remote, local)
             return
         except SdbError:
             pass
         staged = self.uid_copy_to_stage(remote)
         try:
-            self.pull(staged, local)
+            self._pull(staged, local)
         finally:
             self.uid_remove_stage(Path(staged).name)
 
@@ -258,7 +282,7 @@ class TvProbeAdapter:
         if firmware and firmware.lower() != "unknown":
             return firmware
         try:
-            info = self.sdb.shell("0", "cat /etc/prd_info.ini")
+            info = self.sdb._shell("0", "cat /etc/prd_info.ini")
         except SdbError:
             info = ""
         for line in info.splitlines():
@@ -286,6 +310,6 @@ class TvProbeAdapter:
 
     def app_list(self) -> str:
         try:
-            return self.sdb.shell("0", "vd_applist")
+            return self.sdb._shell("0", "vd_applist")
         except SdbError:
             return ""

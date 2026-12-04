@@ -18,6 +18,16 @@ def build_baseline(
     guards.check_device(facts, strict=False)
     guards.check_app_id(app_id)
     schema.integrity_check(connection)
+    required = {
+        "key_filter": {"appid", "key", "target_selector", "args"},
+        "managed_app": {"appid", "ui_type", "source"},
+    }
+    for table, columns in required.items():
+        missing = columns - set(schema.columns(connection, table))
+        if missing:
+            raise schema.SchemaError(
+                f"{table} is missing required columns: {', '.join(sorted(missing))}"
+            )
 
     return {
         "schema_version": 1,

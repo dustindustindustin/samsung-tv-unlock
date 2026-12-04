@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Run the host-side checks. No TV, no writes.
+Run the host-side checks. No TV and no device writes (compileall writes local
+__pycache__ directories).
 
 .DESCRIPTION
 Runs the full unit suite, the secret scan, a Python compile check, and a
@@ -28,6 +29,12 @@ try {
     Write-Host "== compile =="
     python -m compileall -q home tools
     if ($LASTEXITCODE -ne 0) { throw "compile failed" }
+
+    Write-Host "== JavaScript syntax =="
+    node --check apps/Launcher/main.js
+    if ($LASTEXITCODE -ne 0) { throw "launcher JavaScript syntax check failed" }
+    node --check tests/launcher_behavior_harness.js
+    if ($LASTEXITCODE -ne 0) { throw "behavior harness syntax check failed" }
 
     Write-Host "== PowerShell syntax =="
     $failed = $false

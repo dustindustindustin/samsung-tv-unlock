@@ -46,8 +46,9 @@ def _transform(args) -> int:
         Path(args.source),
         Path(args.output),
         report,
-        app_id=args.app_id,
+        app_id=args.app_id or None,
         dry_run=args.dry_run,
+        force=args.force,
     )
     if args.diff_out:
         transform.write_diff(Path(args.diff_out), result)
@@ -122,8 +123,9 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--source", required=True)
     t.add_argument("--output", required=True)
     t.add_argument("--baseline", required=True)
-    t.add_argument("--app-id", default=guards.DEFAULT_APP_ID)
+    t.add_argument("--app-id", default="", help="must match the baseline app id")
     t.add_argument("--dry-run", action="store_true")
+    t.add_argument("--force", action="store_true", help="replace an existing output")
     t.add_argument("--diff-out", default="")
     t.set_defaults(func=_transform)
 

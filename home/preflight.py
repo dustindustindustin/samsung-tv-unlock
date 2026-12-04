@@ -114,6 +114,7 @@ def build(snapshot: Path) -> PreflightReport:
         "integrity": database.get("integrity"),
         "schema_hash": schema_hash,
         "sidecars": list(database.get("sidecars") or []),
+        "sidecar_errors": list(database.get("sidecar_errors") or []),
     }
     if len(schema_hash) != 64:
         out.blockers.append("manifest has no 64-character schema hash")
@@ -127,6 +128,11 @@ def build(snapshot: Path) -> PreflightReport:
         out.warnings.append(
             "snapshot contains a WAL or journal; the transformer normalizes a "
             "copy, but a quiesced capture is safer for the restore drill"
+        )
+    sidecar_errors = set(out.database["sidecar_errors"])
+    if sidecar_errors:
+        out.warnings.append(
+            "sidecar pull failed for: " + ", ".join(sorted(sidecar_errors))
         )
 
     app_id = str(baseline.get("app_id") or guards.DEFAULT_APP_ID)

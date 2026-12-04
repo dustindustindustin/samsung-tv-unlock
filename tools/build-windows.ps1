@@ -71,9 +71,14 @@ $env:PATH = (Join-Path $TizenHome "tools") + ";" +
 if (-not $Profile) {
     throw "A signing profile is required. List profiles with: tizen security-profiles list"
 }
+if ($Profile -notmatch '^[A-Za-z0-9._-]{1,64}$') {
+    throw "Invalid profile name. Use a profile returned by: tizen security-profiles list"
+}
 
 $OutDir = if ($OutDir) { $OutDir } else { Join-Path $Root "build\launcher" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+# Never let a stale signed artifact masquerade as this run's build.
+Get-ChildItem -Path $OutDir -Filter *.wgt -Recurse -File | Remove-Item -Force
 
 $Stage = Join-Path $env:TEMP ("cleanhome-" + [guid]::NewGuid().ToString("N"))
 $StageLauncher = Join-Path $Stage "Launcher"
@@ -82,12 +87,15 @@ New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 try {
     Copy-Item -Path (Join-Path $Root "apps\Launcher") -Destination $StageLauncher -Recurse -Force
 
-    # Do not ship local config, backups, certificates, or editor junk.
-    $forbiddenNames = @("config.js", "config.example.js", ".DS_Store")
+    # Do not ship local config, backups, certificates, editor junk, or the
+    # wallpaper source README.
+    $forbiddenNames = @("config.js", "config.example.js", ".DS_Store", ".tproject")
     $forbiddenExtensions = @(".bak", ".pem", ".p12", ".key", ".jks", ".keystore")
     Get-ChildItem -Path $StageLauncher -Recurse -File | Where-Object {
         $forbiddenNames -contains $_.Name -or $forbiddenExtensions -contains $_.Extension
     } | Remove-Item -Force
+    $wallpaperReadme = Join-Path $StageLauncher "wallpapers\README.md"
+    if (Test-Path $wallpaperReadme) { Remove-Item $wallpaperReadme -Force }
 
     & $Python (Join-Path $Root "tools\build-wallpaper-catalog.py") --launcher $StageLauncher
     if ($LASTEXITCODE -ne 0) { throw "wallpaper catalog generation failed." }
@@ -138,7 +146,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "sdb connect failed." }
         & $Tizen install -n $Safe
         if ($LASTEXITCODE -ne 0) { throw "tizen install failed." }
-        & $Tizen run -p "tvunlock02.Launcher"
+        # tizen run -p takes the package id, not the application id.
+        & $Tizen run -p "tvunlock02"
+        if ($LASTEXITCODE -ne 0) { throw "tizen run failed." }
     } else {
         Write-Host "Build complete. Nothing was sent to the TV."
         Write-Host "Install explicitly with: $($MyInvocation.MyCommand.Name) -Profile $Profile -Install -TvIp <TV-IP>"

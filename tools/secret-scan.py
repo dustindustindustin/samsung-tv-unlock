@@ -28,11 +28,13 @@ PATTERNS = [
 ]
 
 
-def candidate_files() -> list[Path]:
+def candidate_files() -> tuple[list[Path], bool]:
     names: list[str] = []
+    git_ok = False
     for args in (["ls-files", "-z"], ["ls-files", "--others", "--exclude-standard", "-z"]):
         try:
             raw = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+            git_ok = True
         except (OSError, subprocess.CalledProcessError):
             continue
         names.extend(part.decode("utf-8", "replace") for part in raw.split(b"\0") if part)
@@ -40,7 +42,7 @@ def candidate_files() -> list[Path]:
     config = ROOT / "apps" / "Launcher" / "config.js"
     if config.exists() and config not in paths:
         paths.append(config)
-    return paths
+    return paths, git_ok
 
 
 def scan(path: Path) -> list[tuple[int, str, str]]:
@@ -60,11 +62,16 @@ def scan(path: Path) -> list[tuple[int, str, str]]:
 
 
 def main() -> int:
+    paths, git_ok = candidate_files()
+    if not git_ok:
+        print("secret scan: git is unavailable; refusing to report clean", file=sys.stderr)
+        return 1
     findings = 0
-    for path in candidate_files():
-        for number, label, line in scan(path):
+    for path in paths:
+        for number, label, _line in scan(path):
             findings += 1
-            print("%s:%d: %s: %s" % (path.relative_to(ROOT), number, label, line))
+            # Never echo the matched value: it may be the secret itself.
+            print("%s:%d: possible %s" % (path.relative_to(ROOT), number, label))
     if findings:
         print("\n%d possible secret(s) found. Do not commit or upload these files." % findings)
         return 1

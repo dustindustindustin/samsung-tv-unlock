@@ -33,8 +33,8 @@ FORBIDDEN = (
 
 
 def shipped_files():
-    for pattern in ("*.js", "*.html", "*.css", "*.json", "*.xml"):
-        yield from LAUNCHER.glob(pattern)
+    for pattern in ("*.js", "*.html", "*.css", "*.json", "*.xml", "*.svg"):
+        yield from LAUNCHER.rglob(pattern)
 
 
 class LauncherOfflineTests(unittest.TestCase):
@@ -65,6 +65,13 @@ class LauncherOfflineTests(unittest.TestCase):
         self.assertNotIn("<access ", manifest)
         self.assertNotIn("privilege/internet", manifest)
         self.assertIn('background-support="disable"', manifest)
+
+    def test_color_keys_are_registered(self):
+        source = (LAUNCHER / "main.js").read_text(encoding="utf-8")
+        self.assertIn("ColorF0Red", source)
+        self.assertIn("registerKeyBatch", source)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("media keys", readme)
 
     def test_icon_paths_are_local(self):
         source = (LAUNCHER / "main.js").read_text(encoding="utf-8")

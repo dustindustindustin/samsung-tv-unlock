@@ -1,5 +1,7 @@
 """Tests for the read-only probe. No TV, sdb, or network required."""
+import hashlib
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,6 +94,51 @@ class ProbeTests(unittest.TestCase):
 
     def test_refuses_to_overwrite_an_existing_directory(self):
         self.out.mkdir()
+        with self.assertRaises(probe.ProbeError):
+            probe.collect(self.adapter, self.out)
+
+    def test_verify_rejects_missing_sha256sums(self):
+        probe.collect(self.adapter, self.out)
+        (self.out / "SHA256SUMS").unlink()
+        errors = probe.verify_snapshot(self.out)
+        self.assertTrue(any("SHA256SUMS" in error for error in errors))
+
+    def test_verify_rejects_manifest_only_edit(self):
+        probe.collect(self.adapter, self.out)
+        baseline = json.loads((self.out / "baseline.json").read_text(encoding="utf-8"))
+        baseline["model"] = "QN85Q70AAFXZA"
+        (self.out / "baseline.json").write_text(json.dumps(baseline), encoding="utf-8")
+        manifest = json.loads((self.out / "MANIFEST.json").read_text(encoding="utf-8"))
+        data = (self.out / "baseline.json").read_bytes()
+        manifest["files"]["baseline.json"] = {
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        }
+        (self.out / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+        errors = probe.verify_snapshot(self.out)
+        self.assertTrue(any("hash mismatch" in error for error in errors))
+
+    def test_api_summary_drops_identity_fields(self):
+        summary = probe.public_api_summary({
+            "device": {
+                "modelName": "QN85Q70AAFXZA",
+                "firmwareVersion": "T-NKM2AKUC-2310.0",
+                "duid": "uuid:secret",
+                "wifiMac": "00:11:22:33:44:55",
+                "ip": "192.168.4.32",
+            },
+            "id": "uuid:secret",
+        })
+        self.assertEqual(summary["device"]["modelName"], "QN85Q70AAFXZA")
+        self.assertNotIn("duid", summary["device"])
+        self.assertNotIn("wifiMac", summary["device"])
+        self.assertNotIn("id", summary)
+
+    def test_wal_without_its_sidecar_is_fatal(self):
+        connection = sqlite3.connect(self.database)
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.commit()
+        connection.close()
         with self.assertRaises(probe.ProbeError):
             probe.collect(self.adapter, self.out)
 

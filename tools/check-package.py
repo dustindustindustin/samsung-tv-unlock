@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import re
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import PurePosixPath
 
@@ -22,6 +23,8 @@ FORBIDDEN_NAMES = (
     "config.js",
     "config.example.js",
     ".DS_Store",
+    ".tproject",
+    "README.md",
 )
 
 FORBIDDEN_SUFFIXES = (
@@ -29,12 +32,14 @@ FORBIDDEN_SUFFIXES = (
 )
 
 FORBIDDEN_PREFIXES = (
-    ".git/", "tools/", "agent/", "experimental/", "Backups/", ".cleanhome/",
+    ".git/", "tools/", "agent/", "experimental/", "home/", "installer/",
+    "tests/", "snapshots/", "docs/", "Backups/", ".cleanhome/",
 )
 
 FORBIDDEN_PARTS = ("__pycache__",)
 
-TEXT_SUFFIXES = (".js", ".html", ".css", ".json", ".xml", ".txt", ".md")
+# SVG is text and can contain remote references or embedded scripts.
+TEXT_SUFFIXES = (".js", ".html", ".css", ".json", ".xml", ".txt", ".md", ".svg")
 
 ALLOWED_URL_PREFIXES = (
     "http://tizen.org/",
@@ -66,6 +71,10 @@ def check(path: str, allow_family: bool = False) -> list[str]:
             if required.lower() not in lowered:
                 errors.append("missing required file: %s" % required)
 
+        for info in archive.infolist():
+            if not info.is_dir() and info.file_size == 0:
+                errors.append("zero-byte file in package: %s" % info.filename)
+
         for name in names:
             pure = PurePosixPath(name)
             base = pure.name
@@ -95,15 +104,40 @@ def check(path: str, allow_family: bool = False) -> list[str]:
                 if not match.startswith(ALLOWED_URL_PREFIXES):
                     errors.append("%s contains an outbound URL: %s" % (name, match))
             if name == "config.xml":
-                if "<access " in text:
+                if "<access " in text or "<access\n" in text:
                     errors.append("config.xml still grants a network origin")
                 if "privilege/internet" in text:
                     errors.append("config.xml still requests the internet privilege")
+                try:
+                    root = ET.fromstring(text)
+                except ET.ParseError as exc:
+                    errors.append("config.xml is not valid XML: %s" % exc)
+                else:
+                    for element in root.iter():
+                        if str(element.tag).endswith("access"):
+                            errors.append("config.xml still grants a network origin")
+                            break
+                    for element in root.iter():
+                        name_attr = element.attrib.get("name", "")
+                        if str(element.tag).endswith("privilege") and name_attr.endswith("/privilege/internet"):
+                            errors.append("config.xml still requests the internet privilege")
+                            break
             if name == "index.html":
                 if "config.js" in text:
                     errors.append("index.html still loads config.js")
                 if "Content-Security-Policy" not in text:
                     errors.append("index.html is missing a Content-Security-Policy")
+                csp = re.search(
+                    r'http-equiv=["\']Content-Security-Policy["\'][^>]*content=(["\'])(.*?)\1',
+                    text, re.IGNORECASE | re.DOTALL)
+                if csp:
+                    policy = csp.group(2)
+                    if "default-src 'self'" not in policy:
+                        errors.append("index.html CSP must set default-src 'self'")
+                    if "*" in policy:
+                        errors.append("index.html CSP contains a wildcard")
+                    if "unsafe-eval" in policy:
+                        errors.append("index.html CSP allows unsafe-eval")
 
     return errors
 

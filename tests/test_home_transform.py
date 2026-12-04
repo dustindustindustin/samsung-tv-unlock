@@ -200,6 +200,44 @@ class TransformTests(unittest.TestCase):
             mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
         self.assertEqual(mode, "delete")
 
+    def test_rejects_an_app_id_that_differs_from_the_baseline(self):
+        with self.assertRaises(transform.TransformError):
+            transform.transform(self.source, self.output(), self.baseline,
+                                 app_id="tvunlock09.Launcher")
+
+    def test_rejects_a_foreign_owner_even_when_already_applied(self):
+        connection = sqlite3.connect(self.source)
+        connection.execute(
+            "UPDATE key_filter SET appid = 'org.tizen.remote-management', "
+            "target_selector = ? WHERE key = 'XF86Home'",
+            (f"package:{APP}",),
+        )
+        connection.commit()
+        connection.close()
+        with self.assertRaises(transform.TransformError):
+            transform.transform(self.source, self.output(), self.baseline)
+
+    def test_rejects_an_empty_ui_type(self):
+        connection = sqlite3.connect(self.source)
+        connection.execute(
+            "INSERT INTO managed_app (appid, ui_type, source) VALUES (?, ?, ?)",
+            (APP, "", None),
+        )
+        connection.commit()
+        connection.close()
+        self.baseline = make_baseline(self.source)
+        with self.assertRaises(transform.TransformError):
+            transform.transform(self.source, self.output(), self.baseline)
+
+    def test_refuses_to_overwrite_output_without_force(self):
+        self.output().write_bytes(b"existing")
+        with self.assertRaises(transform.TransformError):
+            transform.transform(self.source, self.output(), self.baseline)
+        result = transform.transform(
+            self.source, self.output(), self.baseline, force=True
+        )
+        self.assertTrue(result.applied)
+
     def test_rejects_unknown_app_id(self):
         with self.assertRaises(guards.GuardError):
             transform.transform(self.source, self.output(), self.baseline, app_id="bad;rm")

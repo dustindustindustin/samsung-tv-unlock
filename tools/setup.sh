@@ -31,7 +31,7 @@ if [ -z "$TV_IP" ]; then
   read -r -p "TV IP address: " TV_IP
 fi
 [ -n "$TV_IP" ] || { echo "a TV IP is required" >&2; exit 1; }
-if ! [[ "$TV_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+if ! [[ "$TV_IP" =~ ^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$ ]]; then
   echo "invalid IPv4 address: $TV_IP" >&2
   exit 1
 fi

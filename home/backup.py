@@ -48,10 +48,16 @@ def _write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def _file_hashes(root: Path) -> dict[str, dict]:
+def _file_hashes(root: Path, *, include_manifest: bool = False) -> dict[str, dict]:
+    """Hash bundle files.
+
+    ``BACKUP.json`` is excluded from its own ``files`` map, but included when
+    generating ``SHA256SUMS`` so the manifest is covered by the checksum file.
+    """
+    excluded = {"SHA256SUMS"} if include_manifest else {"SHA256SUMS", "BACKUP.json"}
     files = {}
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.name in {"SHA256SUMS", "BACKUP.json"}:
+        if not path.is_file() or path.name in excluded:
             continue
         relative = path.relative_to(root).as_posix()
         files[relative] = {"sha256": sha256(path), "size": path.stat().st_size}
@@ -91,59 +97,72 @@ def create(snapshot: Path, destination: Path, *, note: str = "") -> dict:
     except (schema.SchemaError, sqlite3.DatabaseError) as exc:
         raise BackupError(f"snapshot database is not usable: {exc}") from exc
 
-    destination.mkdir(parents=True)
-    copied: list[str] = []
-    for relative in COPY_FILES:
-        source = snapshot / relative
-        if not source.is_file():
-            continue
-        target = destination / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
-        _harden(target)
-        copied.append(relative)
-
-    sidecars: list[str] = []
-    for suffix in DB_SIDECARS:
-        source = snapshot / (BUNDLE_DB + suffix)
-        if not source.is_file():
-            continue
-        target = destination / (BUNDLE_DB + suffix)
-        shutil.copy2(source, target)
-        _harden(target)
-        sidecars.append(suffix)
-
     manifest = json.loads((snapshot / "MANIFEST.json").read_text(encoding="utf-8"))
-    bundle = {
-        "schema_version": 1,
-        "tool": "cleanhome-home",
-        "tool_version": __version__,
-        "created_utc": datetime.now(timezone.utc).isoformat(),
-        "source_snapshot": str(snapshot),
-        "note": note,
-        "device": manifest.get("device"),
-        "database": {
-            "path": BUNDLE_DB,
-            "sha256": sha256(destination / BUNDLE_DB),
-            "source_sha256": (manifest.get("database") or {}).get("sha256"),
-            "integrity": "ok",
-            "schema_hash": (manifest.get("database") or {}).get("schema_hash"),
-            "sidecars": sidecars,
-        },
-        "files": _file_hashes(destination),
-    }
-    if bundle["database"]["sha256"] != bundle["database"]["source_sha256"]:
-        shutil.rmtree(destination, ignore_errors=True)
-        raise BackupError("the copied database does not match the snapshot hash")
+    source_files = manifest.get("files") or {}
 
-    _write_json(destination / "BACKUP.json", bundle)
-    lines = [
-        f"{info['sha256']}  {relative}"
-        for relative, info in _file_hashes(destination).items()
-    ]
-    (destination / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    _harden(destination / "SHA256SUMS")
-    return bundle
+    destination.mkdir(parents=True)
+    try:
+        copied: list[str] = []
+        for relative in COPY_FILES:
+            source = snapshot / relative
+            if not source.is_file():
+                continue
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            expected = source_files.get(relative, {}).get("sha256")
+            if expected and sha256(target) != expected:
+                raise BackupError(f"copied file differs from snapshot: {relative}")
+            _harden(target)
+            copied.append(relative)
+
+        sidecars: list[str] = []
+        for suffix in DB_SIDECARS:
+            source = snapshot / (BUNDLE_DB + suffix)
+            if not source.is_file():
+                continue
+            relative = BUNDLE_DB + suffix
+            target = destination / relative
+            shutil.copy2(source, target)
+            expected = source_files.get(relative, {}).get("sha256")
+            if expected and sha256(target) != expected:
+                raise BackupError(f"copied sidecar differs from snapshot: {relative}")
+            _harden(target)
+            sidecars.append(suffix)
+
+        bundle = {
+            "schema_version": 1,
+            "checksum_version": 2,
+            "tool": "cleanhome-home",
+            "tool_version": __version__,
+            "created_utc": datetime.now(timezone.utc).isoformat(),
+            "source_snapshot": str(snapshot),
+            "note": note,
+            "device": manifest.get("device"),
+            "database": {
+                "path": BUNDLE_DB,
+                "sha256": sha256(destination / BUNDLE_DB),
+                "source_sha256": (manifest.get("database") or {}).get("sha256"),
+                "integrity": "ok",
+                "schema_hash": (manifest.get("database") or {}).get("schema_hash"),
+                "sidecars": sidecars,
+            },
+            "files": _file_hashes(destination),
+        }
+        if bundle["database"]["sha256"] != bundle["database"]["source_sha256"]:
+            raise BackupError("the copied database does not match the snapshot hash")
+
+        _write_json(destination / "BACKUP.json", bundle)
+        lines = [
+            f"{info['sha256']}  {relative}"
+            for relative, info in _file_hashes(destination, include_manifest=True).items()
+        ]
+        (destination / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        _harden(destination / "SHA256SUMS")
+        return bundle
+    except Exception:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
 
 
 def verify(directory: Path) -> list[str]:
@@ -158,12 +177,36 @@ def verify(directory: Path) -> list[str]:
     except (OSError, ValueError) as exc:
         return [f"cannot read BACKUP.json: {exc}"]
 
-    for relative, info in (manifest.get("files") or {}).items():
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        errors.append("BACKUP.json has no file hashes")
+        files = {}
+    sums, sum_problems = probe._read_sums(directory / "SHA256SUMS")
+    errors.extend(sum_problems)
+    if manifest.get("checksum_version", 1) >= 2 and "BACKUP.json" not in sums:
+        errors.append("BACKUP.json is not covered by SHA256SUMS")
+    for relative in files:
+        if relative not in sums:
+            errors.append(f"{relative} is not covered by SHA256SUMS")
+
+    for relative, info in files.items():
+        if not probe._safe_relative(str(relative)):
+            errors.append(f"unsafe path in manifest: {relative!r}")
+            continue
+        if not isinstance(info, dict):
+            errors.append(f"malformed hash entry: {relative!r}")
+            continue
         path = directory / relative
         if not path.is_file():
             errors.append(f"missing file: {relative}")
             continue
         if sha256(path) != info.get("sha256"):
+            errors.append(f"hash mismatch: {relative}")
+    for relative, digest in sums.items():
+        path = directory / relative
+        if not path.is_file():
+            errors.append(f"missing checksummed file: {relative}")
+        elif sha256(path) != digest:
             errors.append(f"hash mismatch: {relative}")
 
     database = directory / BUNDLE_DB

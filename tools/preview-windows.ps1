@@ -30,9 +30,14 @@ function Test-Port([int]$candidate) {
 
 while (Test-Port $Port) { $Port++ }
 
-$server = Start-Process -FilePath $Python `
-    -ArgumentList @((Join-Path $Root "tools\preview_server.py"), (Join-Path $Root "apps\Launcher"), $Port) `
-    -PassThru -NoNewWindow
+$serverScript = Join-Path $Root "tools\preview_server.py"
+$launcherDir = Join-Path $Root "apps\Launcher"
+if (-not (Test-Path $serverScript)) { throw "preview_server.py not found." }
+if (-not (Test-Path $launcherDir)) { throw "apps\Launcher not found." }
+# Quote each path: the checkout may live under a directory with spaces, and
+# Start-Process joins an ArgumentList with spaces without quoting elements.
+$arguments = '"{0}" "{1}" {2}' -f $serverScript, $launcherDir, $Port
+$server = Start-Process -FilePath $Python -ArgumentList $arguments -PassThru -NoNewWindow
 
 try {
     Start-Sleep -Milliseconds 800

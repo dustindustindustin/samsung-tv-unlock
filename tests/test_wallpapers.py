@@ -34,6 +34,22 @@ class WallpaperCatalogTests(unittest.TestCase):
             self.assertTrue(by_id["photo"]["still"])
             self.assertNotIn("notes", by_id)
 
+    def test_duplicate_stems_do_not_repeat_the_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory)
+            (launcher / "wallpapers").mkdir()
+            (launcher / "wallpapers" / "clip.mp4").write_bytes(b"video")
+            (launcher / "wallpapers" / "clip.jpg").write_bytes(b"image")
+            (launcher / "wallpapers.json").write_text("[]", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--launcher", str(launcher)],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            catalog = json.loads((launcher / "wallpapers.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(catalog), 1)
+            self.assertIn("skip duplicate", result.stdout)
+
     def test_empty_directory_produces_empty_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
             launcher = Path(directory)

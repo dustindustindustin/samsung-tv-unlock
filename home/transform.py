@@ -216,21 +216,32 @@ def transform(
     output: Path,
     baseline: dict,
     *,
-    app_id: str = guards.DEFAULT_APP_ID,
+    app_id: str | None = None,
     dry_run: bool = False,
+    force: bool = False,
 ) -> TransformResult:
     """Create ``output`` from ``source`` with the Home rule pointing at ``app_id``.
 
     The source is never modified. On any validation failure the candidate file
-    is removed and ``TransformError`` is raised.
+    is removed and ``TransformError`` is raised. ``app_id`` defaults to the
+    baseline's recorded app id; an explicit different value is refused.
     """
     source = Path(source)
     output = Path(output)
-    guards.check_app_id(app_id)
     rule = guards.check_baseline(baseline)
+    baseline_app = str(baseline.get("app_id") or "")
+    if not app_id:
+        app_id = baseline_app or guards.DEFAULT_APP_ID
+    guards.check_app_id(app_id)
+    if baseline_app and app_id != baseline_app:
+        raise TransformError(
+            f"app id {app_id!r} differs from the baseline app id {baseline_app!r}"
+        )
 
     if source.resolve() == output.resolve():
         raise TransformError("source and output must be different files")
+    if output.exists() and not force:
+        raise TransformError(f"output already exists: {output} (use --force to replace)")
     if not schema.looks_like_sqlite(source):
         raise TransformError(f"source is not a SQLite database: {source}")
     source_hash = sha256(source)
@@ -257,6 +268,10 @@ def transform(
             and rule_row.get("target_selector") == rule.target_selector
             and _same(rule_row.get("args"), rule.args)
         )
+        if rule_row.get("appid") != rule.appid:
+            raise TransformError(
+                "current Home rule is owned by a different component; refusing to write"
+            )
         if not stock_match and not already:
             raise TransformError(
                 "current Home rule differs from the captured baseline; refusing to write"
@@ -265,14 +280,18 @@ def transform(
         existing = [row for row in before["managed_app"] if row.get("appid") == app_id]
         if len(existing) > 1:
             raise TransformError(f"managed_app contains multiple rows for {app_id}")
-        if existing and existing[0].get("ui_type") not in (None, ""):
+        if existing and existing[0].get("ui_type") is not None:
             raise TransformError("managed_app already has a non-NULL ui_type")
 
         no_op = already and bool(existing)
         output.parent.mkdir(parents=True, exist_ok=True)
         candidate = output.with_name(output.name + ".tmp")
         candidate.unlink(missing_ok=True)
-        shutil.copy2(normalized, candidate)
+        try:
+            shutil.copy2(normalized, candidate)
+        except Exception:
+            candidate.unlink(missing_ok=True)
+            raise
 
         try:
             if no_op:
@@ -356,6 +375,8 @@ def transform(
 
 
 def write_diff(path: Path, result: TransformResult) -> None:
-    Path(path).write_text(
-        json.dumps(result.as_dict(), indent=2) + "\n", encoding="utf-8"
-    )
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(result.as_dict(), indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)

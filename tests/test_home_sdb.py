@@ -45,6 +45,15 @@ class UidCommandTests(unittest.TestCase):
         with self.assertRaises(SdbError):
             make_sdb()._uid("id\nwhoami")
 
+    def test_rejects_shell_metacharacters(self):
+        for value in ("id; whoami", "id|id", "id&&id", "id$(whoami)", "id>/tmp/x"):
+            with self.assertRaises(SdbError):
+                make_sdb()._uid(value)
+
+    def test_rejects_ifs_commands_that_are_not_on_the_allowlist(self):
+        with self.assertRaises(SdbError):
+            make_sdb()._uid("id${IFS}extra")
+
     def test_stage_name_is_safe(self):
         name = make_sdb()._stage_name(DB_PATH)
         self.assertRegex(name, STAGE_RE)

@@ -36,7 +36,7 @@ SECRETS = os.path.expanduser("~/.cleanhome")
 SETTINGS = os.path.join(SECRETS, "installer.json")
 TOKEN = secrets.token_urlsafe(18)
 PORT = int(os.environ.get("PORT", "8765"))
-APP_ID = "tvunlock02.Launcher"
+PACKAGE_ID = "tvunlock02"
 TIZEN = os.path.expanduser("~/tizen-studio/tools/ide/bin/tizen")
 SDB = os.path.expanduser("~/tizen-studio/tools/sdb")
 MAX_BODY = 4 * 1024 * 1024
@@ -96,8 +96,9 @@ def validate_family_dir(value: str) -> str:
 
 
 def family_dir_or_default(value: str) -> str:
+    """Return an explicitly supplied family directory, or "" for no import."""
     if not str(value or "").strip():
-        return os.path.expanduser("~/Pictures/Clean Home/Family")
+        return ""
     return validate_family_dir(value)
 
 
@@ -309,10 +310,11 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _file(self, path, ctype):
-        if os.path.exists(path):
+        if path and os.path.exists(path):
             with open(path, "rb") as f:
                 self._send(200, f.read(), ctype)
             return True
+        self._send(404, b"not found", "text/plain; charset=utf-8")
         return False
 
     def do_GET(self):
@@ -405,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                 raw_profile = str(body.get("profile") or "").strip()
                 if not raw_profile:
                     known = certificates()
-                    raw_profile = known[0] if known else "peregrine-samsung"
+                    raw_profile = known[0] if known else ""
                 profile = validate_profile(raw_profile)
                 family_dir = family_dir_or_default(body.get("familyDir") or "")
             except ValueError as exc:
@@ -427,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/open":
             proc = subprocess.run(
-                [TIZEN, "run", "-p", APP_ID], capture_output=True, text=True, timeout=30,
+                [TIZEN, "run", "-p", PACKAGE_ID], capture_output=True, text=True, timeout=30,
                 env={**os.environ, "PATH": os.path.expanduser("~/tizen-studio/tools") + ":" + os.path.expanduser("~/tizen-studio/tools/ide/bin") + ":" + os.environ.get("PATH", "")},
             )
             return self._json({"ok": proc.returncode == 0, "log": proc.stdout + proc.stderr})

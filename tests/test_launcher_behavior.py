@@ -77,11 +77,44 @@ class LauncherBehaviorTests(unittest.TestCase):
         self.scenario("D")
 
     def test_scenario_e_snapshot_fresh_install_dock(self):
-        # Fresh storage + the real TV's 43-app snapshot list: the dock must be
-        # the Q1 preferred apps that are installed plus alphabetical consumer
-        # fill — never a Browser-only stale seed. Plex is skipped (not
-        # installed on this TV).
+        # Fresh storage + the sanitized 43-app fixture: the dock must be the Q1
+        # preferred apps that are installed plus alphabetical curated fill —
+        # never a Browser-only stale seed. Apple TV/Browser/YouTube TV must be
+        # visible in All apps, and every dock tile must be removable there.
         self.scenario("E")
+
+    def test_scenario_f_edit_home_keeps_dock_hidden(self):
+        # Toggling an app in Edit Home must not unhide the home dock behind the
+        # grid.
+        self.scenario("F")
+
+    def test_scenario_g_hold_reorder_does_not_lock_on_repeat(self):
+        # Repeats during a hold enter reorder but never lock it; a fresh OK
+        # locks, and no app launches.
+        self.scenario("G")
+
+    def test_scenario_h_back_cancels_reorder_and_timer(self):
+        # Back cancels reorder, clears the pending 600 ms timer, and does not
+        # activate the dock when the held OK is released.
+        self.scenario("H")
+
+    def test_scenario_i_cold_boot_failure_is_retryable(self):
+        # A cold getAppsInfo failure renders the utility row and the retry
+        # hint; OK retries the fetch instead of doing nothing.
+        self.scenario("I")
+
+    def test_scenario_j_empty_first_boot_does_not_seed(self):
+        # An empty first response must not persist an empty dock; a later boot
+        # with the real list still gets the default dock.
+        self.scenario("J")
+
+    def test_scenario_k_grid_scroll_clamps(self):
+        # The grid transform must not exceed the clipped viewport.
+        self.scenario("K")
+
+    def test_scenario_r_repeatless_modal_hold(self):
+        # The modal guard must not depend on KeyboardEvent.repeat.
+        self.scenario("R")
 
 
 if __name__ == "__main__":

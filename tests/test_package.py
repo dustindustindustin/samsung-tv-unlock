@@ -60,6 +60,39 @@ class PackageCheckTests(unittest.TestCase):
             path = build(Path(directory), {"config.xml": manifest})
             self.assertTrue(any("internet privilege" in error for error in check_package.check(str(path))))
 
+    def test_zero_byte_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"icons/unused.svg": ""})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("zero-byte" in error for error in errors))
+
+    def test_editor_and_readme_files_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {".tproject": "x", "wallpapers/README.md": "x"})
+            errors = check_package.check(str(path))
+            self.assertTrue(any(".tproject" in error for error in errors))
+            self.assertTrue(any("README.md" in error for error in errors))
+
+    def test_svg_remote_reference_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"icons/bad.svg": '<image href="https://example.test/x.png"/>'})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("outbound URL" in error for error in errors))
+
+    def test_access_element_on_multiple_lines_is_rejected(self):
+        manifest = '<widget>\n<access\n origin="*"/>\n</widget>'
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"config.xml": manifest})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("network origin" in error for error in errors))
+
+    def test_csp_wildcard_is_rejected(self):
+        html = '<meta http-equiv="Content-Security-Policy" content="default-src *">'
+        with tempfile.TemporaryDirectory() as directory:
+            path = build(Path(directory), {"index.html": html})
+            errors = check_package.check(str(path))
+            self.assertTrue(any("wildcard" in error for error in errors))
+
     def test_missing_required_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "CleanHome.wgt"
@@ -74,8 +107,11 @@ class PackageCheckTests(unittest.TestCase):
             path = Path(directory) / "real.wgt"
             with zipfile.ZipFile(path, "w") as archive:
                 for source in root.rglob("*"):
-                    if source.is_file() and "__pycache__" not in source.parts:
-                        archive.write(source, source.relative_to(root).as_posix())
+                    if not source.is_file() or "__pycache__" in source.parts:
+                        continue
+                    if source.name in {".tproject", "README.md"} or source.stat().st_size == 0:
+                        continue
+                    archive.write(source, source.relative_to(root).as_posix())
             self.assertEqual(check_package.check(str(path)), [])
 
     def test_not_a_zip_is_rejected(self):

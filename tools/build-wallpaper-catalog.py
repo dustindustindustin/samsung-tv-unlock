@@ -44,6 +44,7 @@ def main() -> int:
     previous = existing_entries(catalog)
 
     entries = []
+    seen = set()
     if wallpapers.is_dir():
         for path in sorted(wallpapers.iterdir()):
             if not path.is_file():
@@ -52,8 +53,14 @@ def main() -> int:
             if suffix not in IMAGE_SUFFIXES and suffix not in VIDEO_SUFFIXES:
                 continue
             wallpaper_id = path.stem
+            if wallpaper_id in seen:
+                print("wallpaper catalog: skip duplicate id %r" % wallpaper_id)
+                continue
+            seen.add(wallpaper_id)
             thumb = thumbs / (path.stem + ".jpg")
             old = previous.get(wallpaper_id, {})
+            if old and Path(str(old.get("file", ""))).suffix.lower() != suffix:
+                old = {}
             entry = {
                 "id": wallpaper_id,
                 "name": old.get("name") or humanize(path.stem),

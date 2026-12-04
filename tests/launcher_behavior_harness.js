@@ -168,7 +168,11 @@ function makeTizen(log, apps) {
   return {
     application: {
       launch(id, ok, err) { log.push({ api: "launch", id }); }, // recorded; callbacks never invoked
-      getAppsInfo(ok, err) { ok((apps || FIXTURE_APPS).map(a => Object.assign({}, a))); },
+      getAppsInfo(ok, err) {
+        log.push({ api: "getAppsInfo" });
+        if (apps === "ERROR") { err(new Error("boom")); return; }
+        ok((apps || FIXTURE_APPS).map(a => Object.assign({}, a)));
+      },
       addAppInfoEventListener() {},
       removeAppInfoEventListener() {}
     },
@@ -184,18 +188,21 @@ function makeTizen(log, apps) {
   };
 }
 
-function makeKeyEvent(keyCode, repeat) {
-  return {
+function makeKeyEvent(keyCode, repeat, omitRepeat) {
+  var event = {
     keyCode, which: keyCode, key: String(keyCode), type: "keydown",
-    repeat: !!repeat, preventDefault() {}, stopPropagation() {}
+    preventDefault() {}, stopPropagation() {}
   };
+  if (!omitRepeat) event.repeat = !!repeat;
+  return event;
 }
 
 /* -------------------------------------------------------------- sandbox */
 const IDS = ["stage", "wallpaper", "wallpaper-dim", "wallpaper-still", "wallpaper-still-next",
-  "time", "date", "controls", "controls-list", "utils", "util-plate", "rail-plate",
-  "eyebrow-stack", "title-stack", "sub-stack", "dock", "dock-plate", "grid-plate",
-  "rail", "grid", "empty", "empty-text", "toast", "wallpicker", "wallgrid", "glow", "greeting"];
+  "time", "date", "controls", "controls-list", "utils",
+  "eyebrow-stack", "title-stack", "sub-stack", "dock", "dock-plate", "grid-viewport",
+  "grid-plate", "grid", "empty", "empty-text", "empty-hint", "toast", "wallpicker",
+  "wallgrid", "glow", "greeting"];
 
 function boot(options) {
   options = options || {};
@@ -214,6 +221,9 @@ function boot(options) {
     stage.appendChild(n);
     byId.set(id, n);
   }
+  byId.get("grid-viewport").clientHeight = 720;
+  byId.get("empty-hint").hidden = true;
+  if (options.store) storage.setItem("cleanhome.v2", options.store);
   let toastVal = "";
   Object.defineProperty(byId.get("toast"), "textContent", {
     get() { return toastVal; },
@@ -273,8 +283,8 @@ function boot(options) {
 
   return {
     clock, log, toastWrites, storage, byId, document: documentStub, window: windowStub,
-    press(keyCode, repeat) {
-      const ev = makeKeyEvent(keyCode, !!repeat);
+    press(keyCode, repeat, omitRepeat) {
+      const ev = makeKeyEvent(keyCode, !!repeat, !!omitRepeat);
       (docListeners.keydown || []).forEach(fn => fn(ev));
     },
     release(keyCode) {
@@ -299,43 +309,56 @@ function tileNames(root) {
   return names;
 }
 
+function assertDockInGrid(env, assert, label) {
+  const dock = tileNames(env.byId.get("dock"));
+  const grid = new Set(tileNames(env.byId.get("grid")));
+  const missing = dock.filter(name => !grid.has(name));
+  assert(missing.length === 0,
+    label + ": dock tiles missing from Edit Home/All apps [" + missing.join(", ") + "]");
+}
+
 function sanity(env, assert) {
   // Cold boot with hasTizen(): no demo adopt — the TV list arrives after a
   // double-rAF + 400ms idle delay, and that first adopt is cold, so the dock
   // is defaultDock(fixture): the Q1 preferred apps that are installed
-  // (Gallery absent from the fixture) plus alphabetical consumer fill:
-  // [Netflix, Prime Video, YouTube, Plex, Spotify, DStv Stream, Internet, TV]
-  // (LiveTV's labelFor is "TV"). Grid = the 7 curated fixture apps (Internet
-  // is not curated).
+  // (Gallery absent from the fixture) plus alphabetical curated fill.
   assert(env.storage.getItem("cleanhome.apps.v1") !== null,
     "boot: apps cache should be written by fetchApps");
   const dockNames = tileNames(env.byId.get("dock"));
   assert(dockNames.join(",") === "Netflix,Prime Video,YouTube,Plex,Spotify,DStv Stream,Internet,TV",
     "boot: unexpected dock tiles [" + dockNames.join(", ") + "]");
   const gridNames = tileNames(env.byId.get("grid"));
-  assert(gridNames.length === 7,
-    "boot: expected 7 grid tiles, got " + gridNames.length + " [" + gridNames.join(", ") + "]");
+  assert(gridNames.length === 8,
+    "boot: expected 8 grid tiles, got " + gridNames.length + " [" + gridNames.join(", ") + "]");
+  assert(gridNames.indexOf("Internet") >= 0, "boot: Browser/Internet must be visible in All apps");
+  assertDockInGrid(env, assert, "boot");
+  assert(!env.toastWrites.some(t => /^Wallpaper:/.test(t)),
+    "boot: restoring the wallpaper must not toast over the dock");
   const focused = queryAll(env.document.body, ".tile.focus, .util.focus");
   assert(focused.length === 1, "boot: expected exactly one focused element, got " + focused.length);
 }
 
 const flush = () => new Promise(r => setImmediate(r));
 
-/* The real TV's app list (fresh-install snapshot). Each app is a block of
- * `----field=value-----` lines; the tizen id line sits 5 lines below the
- * app_title line. */
-const SNAPSHOT_FILE = path.join(__dirname, "..", "snapshots", "q70a-first", "tv", "app-list.txt");
+/* Sanitized 43-app fixture, checked in under tests/fixtures. Each app is a
+ * block of `----field=value-----` lines; the tizen id line sits 5 lines below
+ * the app_title line. The real capture in snapshots/ is gitignored, so the
+ * harness must never depend on it. */
+const SNAPSHOT_FILE = path.join(__dirname, "fixtures", "q70a-app-list.txt");
 function snapshotField(line, name) {
   if (!new RegExp("^-+\\s*" + name + "\\s*=").test(line)) return null;
   return line.slice(line.indexOf("=") + 1).replace(/-+$/, "").trim();
 }
 function parseSnapshotApps() {
+  if (!fs.existsSync(SNAPSHOT_FILE)) return null;
   const lines = fs.readFileSync(SNAPSHOT_FILE, "utf8").split(/\r?\n/);
   const apps = [];
   for (let i = 0; i < lines.length; i++) {
     if (!/^-*\s*app_tizen_id\s*=/.test(lines[i])) continue;
     let name = null;
-    for (let j = Math.max(0, i - 5); j < i; j++) {
+    // Walk backwards so a compact fixture (title immediately above the id)
+    // resolves to its own title, not the previous app's title.
+    for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
       name = snapshotField(lines[j], "app_title");
       if (name !== null) break;
     }
@@ -405,32 +428,37 @@ function scenarioD(env, assert) {
   for (let i = 0; i < 4; i++) { env.press(39); env.release(39); } // -> utils idx 4 (wall)
   env.press(13); env.release(13);
   assert(el.get("wallpicker").hidden === false, "D: picker should be open");
-  // Hold OK that closes the picker; repeats now land on the main path and must
-  // not clear suppressActivate (only a fresh press may).
+  // A held OK inside the modal must act once, on release, and never activate
+  // the screen behind it.
   env.press(13, false);
   env.press(13, true);
   env.press(13, true);
-  env.release(13); // suppressed -> nothing behind activates
-  assert(launches().length === 0, "D: no launches after suppressed hold, got " + JSON.stringify(launches()));
+  env.release(13);
+  assert(launches().length === 0, "D: no launches after modal hold, got " + JSON.stringify(launches()));
   env.clock.advance(340);
   assert(el.get("wallpicker").hidden === true, "D: picker hidden after close delay");
-  // Self-heal: a dropped keyup leaves the flag stuck; a later fresh main-path
-  // press must clear it and activate normally.
-  env.press(13); env.release(13); // fresh OK on utils idx 4 reopens the picker
+
+  // Back while OK is down closes the modal and must suppress the matching
+  // keyup, not activate the utilities row.
+  env.press(13); env.release(13); // reopen picker
   assert(el.get("wallpicker").hidden === false, "D: picker should reopen");
-  env.press(13, false); // modal close; its keyup is DROPPED (flag stuck true)
+  env.press(13, false); // modal action armed
+  env.press(10009); env.release(10009); // Back closes
   env.clock.advance(340);
-  assert(el.get("wallpicker").hidden === true, "D: picker hidden again");
+  assert(el.get("wallpicker").hidden === true, "D: Back should close the picker");
+  env.release(13); // matching keyup must be consumed
+  assert(launches().length === 0, "D: Back+OK release must not activate behind the modal");
+
   env.press(40); env.release(40); // utils -> dock (idx 0 = Netflix)
-  env.press(13); env.release(13); // fresh press clears the stale flag; keyup activates
+  env.press(13); env.release(13);
   const ls = launches();
   assert(ls.length === 1 && ls[0].id === "org.tizen.netflix-app",
-    "D: self-heal should launch dock[0] exactly once, got " + JSON.stringify(ls));
+    "D: normal OK after the modal should launch dock[0] once, got " + JSON.stringify(ls));
 }
 
 /* Fresh install on the real TV's 43-app list — the report's one-tile-dock
  * regression (TVR-02). The dock must come out as the Q1 preferred apps that
- * are installed plus alphabetical consumer fill, never a Browser-only seed.
+ * are installed plus alphabetical curated fill, never a Browser-only seed.
  * Plex is not installed on this TV and must be skipped. */
 function scenarioE(env, assert) {
   const dockNames = tileNames(env.byId.get("dock"));
@@ -438,6 +466,14 @@ function scenarioE(env, assert) {
       "Netflix,Prime Video,YouTube,Gallery,Spotify - Music and Podcasts," +
       "AMC,AMC+,Angel Studios,Apple TV",
     "E: unexpected snapshot dock tiles [" + dockNames.join(", ") + "]");
+  const gridNames = tileNames(env.byId.get("grid"));
+  assert(gridNames.length === 38,
+    "E: expected 38 visible apps, got " + gridNames.length + " [" + gridNames.join(", ") + "]");
+  ["Apple TV", "Browser", "YouTube TV"].forEach(name => {
+    assert(gridNames.indexOf(name) >= 0, "E: expected " + name + " in All apps");
+  });
+  assert(gridNames.indexOf("e-Manual") < 0, "E: e-Manual must stay hidden");
+  assertDockInGrid(env, assert, "E");
   const store = JSON.parse(env.storage.getItem("cleanhome.v2") || "{}");
   assert(Array.isArray(store.dock) && store.dock[0] === "org.tizen.netflix-app",
     "E: persisted dock should start with Netflix, got " + JSON.stringify(store.dock));
@@ -445,13 +481,123 @@ function scenarioE(env, assert) {
     "E: Plex is not installed on this TV and must not be in the dock");
 }
 
+function scenarioF(env, assert) {
+  const el = env.byId;
+  env.press(38); env.release(38);
+  env.press(39); env.release(39);
+  env.press(39); env.release(39); // util idx 2 = Edit Home
+  env.press(13); env.release(13);
+  assert(el.get("grid").hidden === false, "F: Edit Home grid should be visible");
+  assert(el.get("dock").hidden === true, "F: dock should be hidden in Edit Home");
+  env.press(13); env.release(13); // toggle the first app
+  assert(el.get("dock").hidden === true, "F: toggling an app must not unhide the dock");
+  assert(el.get("grid").hidden === false, "F: grid should stay visible after toggle");
+}
+
+function scenarioG(env, assert) {
+  const dock = env.byId.get("dock");
+  const before = tileNames(dock).join(",");
+  env.press(13, false);          // fresh OK starts the hold
+  env.clock.advance(500);
+  env.press(13, true);
+  env.press(13, true);
+  env.press(13, true);           // repeats must not lock
+  assert(!env.toastWrites.includes("Dock order saved"),
+    "G: repeats must not lock reorder");
+  env.release(13);
+  env.press(39); env.release(39); // move right while reordering
+  const moved = tileNames(dock).join(",");
+  assert(moved !== before, "G: Right should move the dock tile while reordering");
+  env.press(13); env.release(13); // fresh OK locks
+  assert(env.toastWrites.includes("Dock order saved"),
+    "G: a fresh OK should lock reorder");
+  assert(env.log.filter(c => c.api === "launch").length === 0,
+    "G: reorder must not launch an app");
+}
+
+function scenarioH(env, assert) {
+  const dock = env.byId.get("dock");
+  env.press(13, false);
+  env.clock.advance(500);
+  env.press(13, true);
+  env.press(13, true);
+  const before = tileNames(dock).join(",");
+  env.press(10009); env.release(10009); // Back cancels while OK is held
+  env.clock.advance(200);              // pending hold timer must be gone
+  env.release(13);
+  env.press(39); env.release(39);
+  assert(tileNames(dock).join(",") === before,
+    "H: Back must cancel reorder and clear the hold timer");
+  env.press(37); env.release(37); // back to dock[0]
+  env.press(13); env.release(13);
+  const launches = env.log.filter(c => c.api === "launch");
+  assert(launches.length === 1 && launches[0].id === "org.tizen.netflix-app",
+    "H: a fresh OK after cancel should launch dock[0], got " + JSON.stringify(launches));
+}
+
+function scenarioI(env, assert) {
+  const el = env.byId;
+  assert(el.get("utils").children.length > 0,
+    "I: utilities must render before the first fetch succeeds");
+  assert(el.get("empty").hidden === false, "I: cold-boot failure should show the error state");
+  assert(String(el.get("empty-text").textContent).indexOf("Could not read") >= 0,
+    "I: error text should explain the failure");
+  assert(el.get("empty-hint").hidden === false, "I: retry hint should be visible on error");
+  assert(env.storage.getItem("cleanhome.apps.v1") === null, "I: no cache on a failed cold boot");
+  const before = env.log.filter(c => c.api === "getAppsInfo").length;
+  env.press(13); env.release(13); // OK retries
+  env.clock.advance(200);
+  assert(env.log.filter(c => c.api === "getAppsInfo").length > before,
+    "I: OK on the error state should retry getAppsInfo");
+}
+
+function scenarioJ(env, assert) {
+  const store = env.storage.getItem("cleanhome.v2");
+  assert(!store || !JSON.parse(store).seeded,
+    "J: an empty first response must not seed the dock");
+  // Reboot with the real list and the storage left by the empty first boot.
+  const second = boot({ tizenApps: SNAPSHOT_APPS, store: store || "{}" });
+  const dockNames = tileNames(second.byId.get("dock"));
+  assert(dockNames.length === 9,
+    "J: a later real list should still get the default dock, got [" + dockNames.join(", ") + "]");
+}
+
+function scenarioK(env, assert) {
+  const el = env.byId;
+  env.press(38); env.release(38); // utils
+  env.press(13); env.release(13); // All apps
+  assert(el.get("grid").hidden === false, "K: grid should open");
+  for (let i = 0; i < 10; i++) { env.press(40); env.release(40); }
+  assert(el.get("grid").style.transform === "translateY(-544px)",
+    "K: scroll offset should clamp to the viewport, got " + el.get("grid").style.transform);
+}
+
+function scenarioR(env, assert) {
+  // Same family-carousel hold as C, but with no `event.repeat` property at all.
+  const el = env.byId;
+  env.press(38); env.release(38);
+  for (let i = 0; i < 5; i++) { env.press(39); env.release(39); }
+  env.press(13); env.release(13); // open controls
+  for (let i = 0; i < 9; i++) { env.press(40); env.release(40); }
+  const before = env.toastWrites.length;
+  env.press(13, false, true);
+  env.press(13, true, true);
+  env.press(13, true, true);
+  env.release(13);
+  const newToasts = env.toastWrites.slice(before);
+  assert(newToasts.length === 1 && newToasts[0] === "No family photos installed",
+    "R: repeat-less hold must act once, got " + JSON.stringify(newToasts));
+  assert(el.get("controls").hidden === false, "R: controls should stay open when no photos");
+}
+
 /* --------------------------------------------------------------- runner */
 async function runScenario(name, drive, options) {
   options = options || {};
+  if (options.skip) return { ok: true, failures: [], skipped: true };
   const failures = [];
   const assert = (cond, msg) => { if (!cond) failures.push(msg); };
   const env = boot(options);
-  if (!options.skipSanity) sanity(env, assert); // E boots the snapshot list instead
+  if (!options.skipSanity) sanity(env, assert);
   await flush(); // let the rejected wallpapers.json fetch settle
   drive(env, assert);
   await flush();
@@ -459,8 +605,18 @@ async function runScenario(name, drive, options) {
 }
 
 async function main() {
-  const scenarios = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE };
-  const options = { E: { tizenApps: SNAPSHOT_APPS, skipSanity: true } };
+  const scenarios = {
+    A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE,
+    F: scenarioF, G: scenarioG, H: scenarioH, I: scenarioI, J: scenarioJ,
+    K: scenarioK, R: scenarioR
+  };
+  const needsSnapshot = !SNAPSHOT_APPS;
+  const options = {
+    E: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot },
+    I: { tizenApps: "ERROR", skipSanity: true },
+    J: { tizenApps: [], skipSanity: true, skip: needsSnapshot },
+    K: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot }
+  };
   const results = {};
   for (const name of Object.keys(scenarios)) {
     try {

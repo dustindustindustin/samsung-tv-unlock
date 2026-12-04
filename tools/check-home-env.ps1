@@ -26,14 +26,14 @@ if (-not $packageManager) {
     $packageManager = Join-Path $InstallDir "package-manager\package-manager-cli.exe"
 }
 
+$certExe = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.exe"
+$certBat = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.bat"
+$certManager = if (Test-Path $certExe) { $certExe } elseif (Test-Path $certBat) { $certBat } else { $certExe }
 $items = [ordered]@{
     "Tizen CLI"          = Join-Path $InstallDir "tools\ide\bin\tizen.bat"
     "sdb"                = Join-Path $InstallDir "tools\sdb.exe"
     "Package Manager"    = $packageManager
-    "Certificate Manager" = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.exe"
-}
-if (-not (Test-Path $items["Certificate Manager"])) {
-    $items["Cert Manager (bat)"] = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.bat"
+    "Certificate Manager" = $certManager
 }
 
 $missing = @()

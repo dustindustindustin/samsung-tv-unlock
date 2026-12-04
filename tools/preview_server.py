@@ -17,7 +17,13 @@ mimetypes.add_type("application/json", ".json")
 directory = sys.argv[1] if len(sys.argv) > 1 else "."
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 8090
 
-handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
+class PreviewHandler(http.server.SimpleHTTPRequestHandler):
+    def list_directory(self, path):
+        self.send_error(404, "directory listing disabled")
+        return None
+
+
+handler = functools.partial(PreviewHandler, directory=directory)
 
 
 class Server(socketserver.ThreadingTCPServer):

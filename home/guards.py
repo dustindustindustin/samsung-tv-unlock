@@ -15,7 +15,7 @@ SUPPORTED_MODELS = frozenset({"QN85Q70AAFXZA"})
 SUPPORTED_FIRMWARES = frozenset({"T-NKM2AKUC-2310.0"})
 
 # Tizen app id: a 10-character package id, a dot, then the app name.
-APP_ID_RE = re.compile(r"^[A-Za-z0-9]{10}\.[A-Za-z0-9_.-]+$")
+APP_ID_RE = re.compile(r"[A-Za-z0-9]{10}\.[A-Za-z0-9_.-]+\Z")
 
 
 class GuardError(ValueError):
@@ -133,8 +133,13 @@ def check_baseline(report: dict) -> HomeRule:
     check_device(
         DeviceFacts(str(report["model"]), str(report["firmware"])), strict=True
     )
-    if not isinstance(report["schema_hash"], str) or len(report["schema_hash"]) != 64:
+    if not isinstance(report["schema_hash"], str) or not re.fullmatch(
+        r"[0-9a-f]{64}", report["schema_hash"]
+    ):
         raise GuardError("baseline schema_hash must be a 64-character hex digest")
+    app_id = report.get("app_id")
+    if app_id:
+        check_app_id(str(app_id))
 
     key_filter = _row(report, "key_filter")
     matches = [row for row in key_filter if row.get("key") == HOME_KEY]

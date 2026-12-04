@@ -97,9 +97,9 @@ html, body {
   will-change: opacity;
   transition: opacity 80ms linear;
 }
-.util span, .pill span { position: relative; z-index: 1; }
+.util span { position: relative; z-index: 1; }
 /* Keep the chip out of that rule: it must stay absolute and fill the pill. */
-.util > .chip, .pill > .chip {
+.util > .chip {
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
   z-index: 0;
@@ -237,11 +237,20 @@ html, body {
 .dock .plate { width: 160px; height: 160px; }
 
 /* ---- grid ---- */
-.grid {
+/* The clipping viewport owns the fixed position; the inner grid is the only
+ * element that moves, so scrolled rows never paint over the clock/shelf. */
+.grid-viewport {
   position: absolute;
   left: 96px; top: 240px;
-  will-change: transform;
   width: 1728px; height: 720px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.grid {
+  position: relative;
+  left: 0; top: 0;
+  will-change: transform;
+  width: 1728px; min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, 190px);
   grid-column-gap: 18px;
@@ -250,6 +259,7 @@ html, body {
 }
 .grid[hidden] { display: none; }
 .grid .tile { margin-right: 0; background: #1c1c1e; }
+.grid .tile.focus { box-shadow: 0 0 0 3px #ffffff; }
 .grid .tile .name {
   opacity: 1; transform: none;
   font-size: 22px; bottom: 10px;
@@ -269,38 +279,9 @@ html, body {
 .empty[hidden] { display: none; }
 .hint { margin-top: 14px; font-size: 24px; color: rgba(243,245,248,0.35); }
 
-/* Quick rail: Wi-Fi status, inputs, settings. */
-.rail {
-  position: absolute;
-  left: 96px; right: 96px; bottom: 132px;
-  height: 84px;
-  display: flex; align-items: center; justify-content: center;
-}
-.rail[hidden] { display: none; }
-.pill {
-  position: relative;
-  height: 64px;
-  padding: 0 28px;
-  margin: 0 8px;
-  border-radius: 32px;
-  display: flex; align-items: center;
-  font-size: 24px; line-height: 32px;
-  color: rgba(243, 245, 248, 0.82);
-  background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04));
-  border: 1px solid rgba(255,255,255,0.12);
-}
-
-.pill .dot {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: #4ade80; margin-right: 12px;
-}
-.pill.connected { color: #73e6a0; }
-.pill.connected .dot { background: #55d982; box-shadow: 0 0 10px rgba(85,217,130,0.7); }
-.pill .dot.off { background: #f87171; }
-
 .toast {
   position: absolute;
-  left: 50%; bottom: 120px;
+  left: 50%; bottom: 340px;
   transform: translateX(-50%) translateY(16px);
   padding: 18px 28px;
   border-radius: 20px;
@@ -313,15 +294,13 @@ html, body {
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-.rail-ico { width: 26px; height: 26px; margin-right: 10px; flex: none; }
-.rail-ico.off { opacity: 0.4; }
-
 /* ---- live wallpaper ---- */
 #wallpaper { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; z-index: 1; opacity: 0; transition: opacity 500ms linear; pointer-events: none; background: #000; }
 #wallpaper.on { opacity: 1; }
 #wallpaper-dim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 2; opacity: 0; transition: opacity 500ms linear; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0.05) 42%, rgba(0,0,0,0.62) 100%); }
 #wallpaper-dim.on { opacity: 1; }
-#stage > .glow, #stage > .clock, #stage > .utils, #stage > .shelf, #stage > .dock, #stage > .rail, #stage > .grid, #stage > .empty, #stage > .toast { z-index: 3; }
+#stage > .glow, #stage > .clock, #stage > .utils, #stage > .shelf, #stage > .dock,
+#stage > .grid-viewport, #stage > .empty, #stage > .toast { z-index: 3; }
 
 /* ---- wallpaper bottom sheet ---- */
 .wallpicker {
@@ -357,9 +336,9 @@ html, body {
 .tile.prime.focus { background: #ffffff; }
 
 /* ---- app-store style icons ---- */
-.tile img.appicon { width: 100%; height: 100%; object-fit: contain; border-radius: 16px; }
+.tile img.appicon { width: 100%; height: 100%; object-fit: contain; border-radius: 16px; transform: none; }
 
-.tile img.brandcard { width: 100%; height: 100%; object-fit: contain; border-radius: 16px; }
+.tile img.brandcard { width: 100%; height: 100%; object-fit: contain; border-radius: 16px; transform: none; }
 
 /* ---- dock polish: dark plates for TV/Settings, no labels ---- */
 .dock .tile .name { display: none; }
@@ -388,8 +367,6 @@ html, body {
 
 .util-gear { width: 26px; height: 26px; display: block; }
 
-/* the source rail is retired; inputs live in the controls popover */
-.rail { display: none !important; }
 .ctrl-icon { width: 30px; height: 30px; flex: none; margin-right: 14px; }
 
 /* Dock icons fill their tile; the -10px label nudge is for grid tiles only. */
