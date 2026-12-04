@@ -29,7 +29,10 @@ $Sha256 = "4055F0E4A30F34FD60B66B85AAD4179D563B852419A8BDAEA7CB924A040D0043"
 $Installer = Join-Path $env:TEMP "web-cli_Tizen_Studio_6.1_windows-64.exe"
 $Tizen = Join-Path $InstallDir "tools\ide\bin\tizen.bat"
 $Sdb = Join-Path $InstallDir "tools\sdb.exe"
-$PackageManager = Join-Path $InstallDir "package-manager\package-manager-cli.bin"
+$PackageManager = @(
+    (Join-Path $InstallDir "package-manager\package-manager-cli.bin"),
+    (Join-Path $InstallDir "package-manager\package-manager-cli.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if (-not (Test-Path $Tizen)) {
     if (-not $SkipDownload -and -not (Test-Path $Installer)) {
@@ -50,8 +53,8 @@ if (-not (Test-Path $Tizen)) {
 }
 
 if (-not (Test-Path $Sdb)) { throw "sdb.exe was not installed under $InstallDir." }
-if (-not (Test-Path $PackageManager)) {
-    throw "package-manager-cli.bin was not installed under $InstallDir."
+if (-not $PackageManager) {
+    throw "package-manager-cli was not installed under $InstallDir."
 }
 
 $env:TIZEN_HOME = $InstallDir

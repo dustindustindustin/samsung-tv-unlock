@@ -17,10 +17,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$packageManager = @(
+    (Join-Path $InstallDir "package-manager\package-manager-cli.bin"),
+    (Join-Path $InstallDir "package-manager\package-manager-cli.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $packageManager) {
+    # Report the 6.1 name so the path in the message is meaningful.
+    $packageManager = Join-Path $InstallDir "package-manager\package-manager-cli.exe"
+}
+
 $items = [ordered]@{
     "Tizen CLI"          = Join-Path $InstallDir "tools\ide\bin\tizen.bat"
     "sdb"                = Join-Path $InstallDir "tools\sdb.exe"
-    "Package Manager"    = Join-Path $InstallDir "package-manager\package-manager-cli.bin"
+    "Package Manager"    = $packageManager
     "Certificate Manager" = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.exe"
     "Cert Manager (bat)" = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.bat"
 }
