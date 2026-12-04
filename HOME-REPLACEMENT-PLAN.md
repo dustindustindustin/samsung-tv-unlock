@@ -33,9 +33,11 @@ an explicit owner gate.
       `docs/EMERGENCY-CARD.md`.
 - [x] Tizen bootstrap script: `tools/setup-tizen.ps1` (run elevated).
 - [x] H0 capture on the real `QN85Q70AAFXZA` (`snapshots/q70a-first`).
-- [x] First recovery bundle, copy A, verified `clean`.
-- [ ] H2 second offline copy + no-op restore drill — needs a second device and
-      the owner.
+- [x] H2 two offline recovery copies: `%USERPROFILE%\Backups\cleanhome\q70a-first-a`
+      and `E:\cleanhome-backups\q70a-first-b` (USB-DRIVE); both verify `clean`
+      and their `SHA256SUMS` are identical.
+- [ ] H2 no-op restore drill (push the unchanged stock DB, power-cycle) — needs
+      the owner and a proven write path.
 - [ ] H3 apply Home key, H4 wake keys, H5 guards/productisation.
 
 Current test count: 105 (27 existing + 78 host-side Home tests). The TV has been
