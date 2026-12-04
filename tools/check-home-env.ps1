@@ -31,7 +31,9 @@ $items = [ordered]@{
     "sdb"                = Join-Path $InstallDir "tools\sdb.exe"
     "Package Manager"    = $packageManager
     "Certificate Manager" = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.exe"
-    "Cert Manager (bat)" = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.bat"
+}
+if (-not (Test-Path $items["Certificate Manager"])) {
+    $items["Cert Manager (bat)"] = Join-Path $InstallDir "tools\certificate-manager\certificate-manager.bat"
 }
 
 $missing = @()

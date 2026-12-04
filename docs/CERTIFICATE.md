@@ -27,10 +27,11 @@ Run it with:
 & "$env:TEMP\web-cli_Tizen_Studio_6.1_windows-64.exe" --accept-license --no-java-check "$env:USERPROFILE\tizen-studio"
 ```
 
-Then install the packages:
+Then install the packages. Tizen Studio 6.1 ships `package-manager-cli.exe`
+(older releases used `package-manager-cli.bin`):
 
 ```powershell
-& "$env:USERPROFILE\tizen-studio\package-manager\package-manager-cli.bin" install --accept-license --no-java-check Certificate-Manager cert-add-on TV-SAMSUNG-Public TV-SAMSUNG-Public-WebAppDevelopment TV-SAMSUNG-Extension-Tools TV-SAMSUNG-Extension-Resources
+& "$env:USERPROFILE\tizen-studio\package-manager\package-manager-cli.exe" install --accept-license --no-java-check Certificate-Manager cert-add-on TV-SAMSUNG-Public TV-SAMSUNG-Public-WebAppDevelopment TV-SAMSUNG-Extension-Tools TV-SAMSUNG-Extension-Resources
 ```
 
 ## 2. Get the TV's DUID
