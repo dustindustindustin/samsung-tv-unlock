@@ -4,9 +4,12 @@ A design brief for the custom launcher, assembled from Apple TV's focus model,
 CleanFrame's shipped interaction rules, CleanMyTV's host-side customiser and
 tv-vibehack's visual language. Numbers are for a 1920×1080 stage.
 
-![Shelf concept](docs/launcher-concept.png)
+This describes intent and budgets, not the current release state. See
+[`HARDENING-PLAN.md`](HARDENING-PLAN.md) for what ships and what is tested.
 
-The concept is [design/shelf.html](design/shelf.html) — open it in a browser and
+![Shelf concept](launcher-concept.png)
+
+The concept is [design/shelf.html](../design/shelf.html) — open it in a browser and
 use the arrow keys once it is wired up.
 
 ---
@@ -222,8 +225,8 @@ write a temp file, verify it parses, then replace.
 ## 9. Performance budget
 
 The measured rules and the profiling method are in
-[performance.md](performance.md). The numbers below are the budget; that file is
-how to hit it.
+[`../experimental/docs/performance.md`](../experimental/docs/performance.md). The
+numbers below are the budget; that file is how to hit it.
 
 | Item | Budget |
 | --- | --- |
@@ -265,7 +268,8 @@ entirely asset discipline.
 ## 12. Build order
 
 1. **Done** — Shelf and Grid at 1920×1080, implemented in
-   [apps/Launcher](apps/Launcher) and installed on the TV as Clean Home.
+   [apps/Launcher](../apps/Launcher) and tested on the reference AU8000 as Clean
+   Home. The Q70A build is signed but not yet installed.
 2. **Done** — browser preview with real key handling; focus memory is in
    `localStorage` for the dock order.
 3. **Done** — on-TV app list, filter, launch, icon fallback.

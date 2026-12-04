@@ -1,5 +1,10 @@
 # Clean Home — Security Review and Hardening Roadmap
 
+> **Archived 2026-12-03.** This is the December 2 preliminary review against
+> upstream. It is kept for provenance. Current release gates and verified
+> status live in [`../HARDENING-PLAN.md`](../HARDENING-PLAN.md); do not treat
+> this file as current guidance.
+
 **Review date:** December 2, 2026  
 **Upstream:** https://github.com/DavidNgugi/samsung-tv-unlock  
 **Target:** Samsung QN85Q70AAFXZA (2021 Q70A), Tizen 6.0, firmware 2310.0  

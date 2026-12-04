@@ -3,6 +3,10 @@
 <p align="center"><em>A quiet, Apple-TV-style launcher for Samsung Tizen TVs.</em></p>
 <p align="center">Sideload it in minutes, then make the <b>Home button</b> open it — no root, no store, and every step is reversible.</p>
 
+> **Quarantined historical copy.** This is the pre-hardening README, kept for
+> reference only. Some links point at the original layout and are broken. It is
+> not supported and does not describe the current release.
+
 ![Clean Home on the Crimson Bonsai wallpaper](docs/launcher.png)
 
 - Clean, Apple-TV-style launcher: app-card dock, All apps, clock + weather

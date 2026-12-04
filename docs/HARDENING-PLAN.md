@@ -1,9 +1,15 @@
 # Clean Home — Verified Hardening Plan
 
 **Baseline commit:** `a453362f58acdf13a23e09e47ed15efc3f025dd9` (`main`, 2026-12-02)
-**Review source:** `CLEAN_HOME_SECURITY_REVIEW.md` (CH-01 … CH-09)
+**Hardened branch:** `hardening/standalone-offline` @ `3cdcf1b` (2026-12-03)
+**Status:** Phases 1–3 complete; Phase 4 TV test pending; Phase 5 optional.
+**Review source:** [`archive/SECURITY-REVIEW-2026-12.md`](archive/SECURITY-REVIEW-2026-12.md) (CH-01 … CH-09)
 **Purpose:** Turn the preliminary review into a verified, phased hardening effort that ends with a standalone, offline launcher that is safe to run on this computer and safe to test on the TV.
 **Rule:** No TV connection, package install, system-database write, or secret access happens without explicit owner approval. This plan starts with read-only work.
+
+**Scope:** the standalone release. The opt-in Home-button path has its own
+document and gates in [`HOME-REPLACEMENT.md`](HOME-REPLACEMENT.md); it does not
+change the standalone release criteria below.
 
 ---
 
@@ -208,7 +214,7 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 - [x] `tools/preview_server.py` remains the only supported browser path and binds loopback.
 - [x] The preview works with no `config.js`, no Tizen APIs, and no network.
 
-**Evidence:** `python -m unittest discover -s tests -t . -v` (27 tests) passes, including `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tests/test_wallpapers.py`. The offline test scans the shipped files for beacons, remote URLs, remote scripts, and network privileges; the package test zips the real launcher payload and inspects it; the wallpaper test covers catalog generation. `node --check apps/Launcher/main.js` passes.
+**Evidence:** the standalone subset (27 tests) passes, including `tests/test_launcher_offline.py`, `tests/test_package.py`, and `tests/test_wallpapers.py`. The full repository suite is now 107 tests after adding the `home/` tooling. The offline test scans the shipped files for beacons, remote URLs, remote scripts, and network privileges; the package test zips the real launcher payload and inspects it; the wallpaper test covers catalog generation. `node --check apps/Launcher/main.js` passes.
 
 **Acceptance:** static scan of `apps/Launcher` finds no remote URL, beacon, WebSocket, dynamic script, or remote image path; the launcher starts, navigates, changes settings/wallpaper, and launches apps with the network disconnected; manifest diff shows only necessary privileges.
 
@@ -233,6 +239,12 @@ File: `apps/Launcher/config.xml`, `apps/Launcher/index.html`.
 ---
 
 ### Phase 4 — Verification and first device test (P1) — **host-side checks done; TV test pending owner approval**
+
+> **Current state (2026-12-03):** the TV is reachable at `192.168.4.32`, developer
+> mode is on, and `developerIP` is this PC. Tizen Studio 6.1, the TV packages,
+> and the `cleanhome-q70a` certificate profile are installed. A signed
+> `build/CleanHome.wgt` exists (SHA-256 `3c5568…d1ed4`), but it has **not** been
+> installed or run on the TV.
 
 **Goal:** Evidence that the reviewed package is safe and removable, with no unexplained traffic.
 

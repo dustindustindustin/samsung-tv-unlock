@@ -28,4 +28,5 @@ The supported standalone path is:
 - `tools/deploy-launcher.sh` — build and install the signed WGT
 - `tools/prepare-family-wallpapers.py` — local family-photo staging
 
-See `../HARDENING-PLAN.md` for the review and release gates.
+See [`../docs/HARDENING-PLAN.md`](../docs/HARDENING-PLAN.md) for the review and
+release gates.

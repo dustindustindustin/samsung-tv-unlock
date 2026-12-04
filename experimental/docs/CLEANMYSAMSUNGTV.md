@@ -206,9 +206,9 @@ anything.
 
 The full brief — layout options, focus rules, motion tokens, type scale, the
 config contract and the performance budget — is in
-[LAUNCHER-DESIGN.md](LAUNCHER-DESIGN.md).
+[LAUNCHER-DESIGN.md](../../docs/LAUNCHER-DESIGN.md).
 
-![Shelf concept](docs/launcher-concept.png)
+![Shelf concept](../../docs/launcher-concept.png)
 
 ### 5.0 The app list is 393 entries
 
@@ -220,7 +220,7 @@ one that filters by id shape drops Netflix (whose id is
 
 The working design is **curation with an escape hatch**: a short allowlist of
 real apps (17 here), a *Show all* tile at the end of the grid, and a documented
-catalog. See [app-catalog.md](app-catalog.md).
+catalog. See [app-catalog.md](../../docs/archive/app-catalog.md).
 
 ### 5.1 What the TV actually exposes
 

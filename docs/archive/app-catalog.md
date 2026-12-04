@@ -1,5 +1,9 @@
 # App catalog
 
+> **Archived 2026-12-03.** Captured from a different TV (`UA65AU8000UXKE`), not
+> the Q70A. Keep it as a reference for app-id patterns only. The current Q70A
+> app list is captured per snapshot in `snapshots/<stamp>/tv/app-list.txt`.
+
 Generated from getAppsInfo() on **UA65AU8000UXKE** (Tizen 6.0), 21 Oct 2026.
 The TV reported **393** entries and marks **205** visible.
 Clean Home shows **13** by default and hides the rest behind *Show all apps*.

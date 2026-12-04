@@ -2,11 +2,11 @@
 <h1 align="center">Clean Home</h1>
 <p align="center"><em>A quiet, Apple-TV-style launcher for Samsung Tizen TVs.</em></p>
 
-> **Standalone offline edition.** This branch is being hardened before household
-> use. The launcher is local-first: no telemetry, no cloud weather, no Spotify
-> bridge, no Home-button takeover, and no system-database or boot changes.
-> Read [`HARDENING-PLAN.md`](HARDENING-PLAN.md) and
-> [`CLEAN_HOME_SECURITY_REVIEW.md`](CLEAN_HOME_SECURITY_REVIEW.md) before installing.
+> **Default release: standalone, offline, no system changes.** The launcher is
+> local-first: no telemetry, no cloud weather, no Spotify bridge, and no boot
+> changes. A separate, opt-in Home-button takeover is documented in
+> [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md); it is gated behind a
+> verified backup and has **not** made its first system write.
 
 ![Clean Home launcher](docs/launcher.png)
 
@@ -20,15 +20,27 @@
 
 ## What it deliberately does not do
 
-- It does **not** replace the remote Home button.
+- It does **not** replace the remote Home button in the default release.
 - It does **not** modify `app-context.db`, `appsvc.db`, vconf, boot settings, or
   any other system state.
 - It does **not** need root, a service menu, or custom firmware.
 - It does **not** run a Spotify bridge, cloud weather, analytics, or telemetry.
 - It does **not** need an always-on computer.
 
-The original full-scope tooling is quarantined under
+The full-scope tooling is quarantined under
 [`experimental/`](experimental/README.md) and is **not supported**.
+
+## Current status (2026-12-03)
+
+| Item | State |
+|---|---|
+| Standalone launcher | Hardened; 107-test suite green; preview verified |
+| Tizen Studio 6.1 + TV extension | Installed on this PC |
+| Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
+| Signed package | `build/CleanHome.wgt`, built **but not installed** |
+| TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
+| Recovery bundles | Two verified copies (PC + USB) |
+| Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
 
 ## Requirements
 
@@ -40,67 +52,61 @@ The original full-scope tooling is quarantined under
 
 ## Build and install
 
-1. Install Tizen Studio and create the Samsung certificate (one time).
+1. Install Tizen Studio and create the Samsung certificate (one time). See
+   [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md).
 2. On the TV: **Apps → App Settings** (enter `12345`) → **Developer Mode** on →
    set **Host PC IP** to this computer → restart the TV.
-3. Connect, build, and install:
-
-   ```bash
-   tools/setup.sh --tv 192.168.1.20 --profile my-cert
-   ```
-
-   Or the manual path:
-
-   ```bash
-   sdb connect 192.168.1.20:26101
-   PROFILE=my-cert tools/deploy-launcher.sh
-   ```
-
-   **On Windows (PowerShell), build without a shell and install only when you
-   ask for it:**
+3. Build first. This contacts no TV and produces `build/CleanHome.wgt`:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert
-   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile my-cert -Install -TvIp 192.168.1.20
+   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile cleanhome-q70a
    ```
 
-   The first command only produces `build/CleanHome.wgt` and checks its contents.
-   It does not contact the TV. `-Install` connects over `sdb`, installs the WGT,
-   and launches it; omit it until you have read `HARDENING-PLAN.md`.
+   The script runs `tools/check-package.py` and prints the package SHA-256.
 
-4. Open **Clean Home** from the TV's Apps list.
+4. Install explicitly, only after reviewing the package output:
 
-Before the first install, read [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) for
-the package hash, expected behavior, network check, and uninstall steps.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile cleanhome-q70a -Install -TvIp 192.168.4.32
+   ```
 
-`tools/setup.sh` only installs a normal developer app. It does not change the
-Home button, boot configuration, or any system database.
+   Or manually:
+
+   ```powershell
+   sdb connect 192.168.4.32:26101
+   tizen install -n build/CleanHome.wgt
+   ```
+
+5. Open **Clean Home** from the TV's Apps list.
+
+On Unix, `tools/setup.sh --tv <IP> --profile <profile>` and
+`PROFILE=<profile> tools/deploy-launcher.sh` do the same job.
+
+Read [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) before the first install.
 
 ### Uninstall
 
 ```bash
-tizen uninstall -p tvunlock02.Launcher
+tizen uninstall -p tvunlock02
 ```
 
-The stock Samsung interface is unaffected. No restore step is required.
+`-p` takes the 10-character **package** id, not the app id. The stock Samsung
+interface is unaffected; no restore step is required for the standalone app.
 
 ## Preview without a TV
-
-```bash
-tools/preview.sh
-```
-
-On Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/preview-windows.ps1
 ```
 
+```bash
+tools/preview.sh
+```
+
 Serves `apps/Launcher` at `http://127.0.0.1:8090/`. The launcher detects the
 missing Tizen APIs and uses demo data.
 
-- `PORT=9000 tools/preview.sh` — different port (Unix)
-- `... preview-windows.ps1 -Port 9000` — different port (Windows)
+- `... preview-windows.ps1 -Port 9000` or `PORT=9000 tools/preview.sh`
 - Edit `apps/Launcher/*` and refresh; no `.wgt` build needed
 
 ## Wallpapers (local, opt-in)
@@ -137,41 +143,48 @@ not copied into Git. Use only photos you have the right to display.
 - **Reorder:** hold **OK** on a dock tile → Left/Right moves it → **OK** locks,
   **Back** cancels.
 
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md) | Home-takeover status, mechanism, gates, and every `home` command |
+| [`docs/RECOVERY.md`](docs/RECOVERY.md) | Backup requirements, revert order, failure matrix |
+| [`docs/EMERGENCY-CARD.md`](docs/EMERGENCY-CARD.md) | One printable page for use at the TV |
+| [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) | Tizen Studio, DUID, and the Samsung certificate |
+| [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) | Standalone device checklist plus the separate Home gate |
+| [`docs/HARDENING-PLAN.md`](docs/HARDENING-PLAN.md) | Standalone release gates and the finding register |
+| [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
+| [`docs/archive/`](docs/archive/README.md) | Historical review and reference data (not current guidance) |
+
 ## Verification
 
 ```bash
 python -m unittest discover -s tests -t . -v
 python tools/secret-scan.py
-```
-
-After a build, inspect the package before installing it:
-
-```bash
 python tools/check-package.py build/CleanHome.wgt
 ```
 
-The check fails on local config, credentials, build tooling, private family
-media, network privileges, or any outbound URL. Both build scripts run it
-automatically.
+Or all host checks at once:
 
-Release gates and the finding-to-file mapping are in
-[`HARDENING-PLAN.md`](HARDENING-PLAN.md).
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
+```
+
+The suite covers the launcher offline scan, package contents, wallpapers,
+installer hardening, and the `home/` probe/transform/preflight/backup tooling.
+The package check fails on local config, credentials, build tooling, private
+family media, network privileges, or any outbound URL.
 
 ## Home replacement (advanced, opt-in)
 
-The default release does **not** change the Home button. A separate, gated path
-for a specific TV is documented in:
+The default release does not change the Home button. The separate path has
+completed its read-only capture and offline transformer on this TV, and has two
+verified recovery copies. It has **not** proven a write path or performed the
+no-op restore drill, so no system write has been made.
 
-- [`HOME-REPLACEMENT-PLAN.md`](HOME-REPLACEMENT-PLAN.md) — scope, risks, phases
-- [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md) — read-only probe,
-  preflight, offline backup bundle, and transformer
-- [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) — Tizen Studio and Samsung
-  certificate setup
-- [`docs/RECOVERY.md`](docs/RECOVERY.md) — backup, revert order, failure matrix
-- [`docs/EMERGENCY-CARD.md`](docs/EMERGENCY-CARD.md) — one-page card for the TV
-
-This path is host-side/offline so far. It does not write to the TV until a
-verified backup and a no-op restore drill have passed.
+Start with [`docs/HOME-REPLACEMENT.md`](docs/HOME-REPLACEMENT.md). If the Home
+route is ever changed, [`docs/RECOVERY.md`](docs/RECOVERY.md) and
+[`docs/EMERGENCY-CARD.md`](docs/EMERGENCY-CARD.md) are mandatory reading.
 
 ## Unsupported / experimental
 
