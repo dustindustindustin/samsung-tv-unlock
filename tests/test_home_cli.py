@@ -28,22 +28,30 @@ class CliTests(unittest.TestCase):
             code = cli.main(argv)
         return code, out.getvalue(), err.getvalue()
 
-    def test_baseline_transform_and_verify(self):
+    def test_snapshot_baseline_transform_and_verify(self):
+        snapshot = self.root / "snapshot"
+        probe.collect(FakeAdapter(self.database), snapshot)
+
         code, out, err = self.run_cli(
             [
                 "baseline",
-                "--db",
-                str(self.database),
+                "--snapshot",
+                str(snapshot),
                 "--out",
                 str(self.baseline),
-                "--model",
-                "QN85Q70AAFXZA",
-                "--firmware",
-                "T-NKM2AKUC-2310.0",
             ]
         )
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(out)["model"], "QN85Q70AAFXZA")
+        report = json.loads(out)
+        self.assertEqual(report["model"], "QN85Q70AAFXZA")
+        self.assertEqual(report["provenance"]["source"], "snapshot")
+        self.assertTrue(report["provenance"]["verified"])
+        self.assertEqual(
+            report["provenance"]["database_sha256"],
+            json.loads((snapshot / "MANIFEST.json").read_text(encoding="utf-8"))[
+                "database"
+            ]["sha256"],
+        )
 
         code, out, err = self.run_cli(
             [
@@ -61,11 +69,82 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertTrue(self.candidate.is_file())
 
-        snapshot = self.root / "snapshot"
-        probe.collect(FakeAdapter(self.database), snapshot)
         code, out, err = self.run_cli(["verify", "--snapshot", str(snapshot)])
         self.assertEqual(code, 0, err)
         self.assertIn("snapshot: clean", out)
+
+    def test_manual_baseline_requires_an_explicit_override(self):
+        argv = [
+            "baseline",
+            "--db",
+            str(self.database),
+            "--out",
+            str(self.baseline),
+            "--model",
+            "QN85Q70AAFXZA",
+            "--firmware",
+            "T-NKM2AKUC-2310.0",
+        ]
+        code, out, err = self.run_cli(argv)
+        self.assertEqual(code, 2)
+        self.assertIn("unverified baseline", err)
+
+        code, out, err = self.run_cli([*argv, "--allow-unverified"])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["provenance"]["source"], "manual")
+        self.assertFalse(report["provenance"]["verified"])
+
+    def test_snapshot_baseline_refuses_a_different_app_id(self):
+        snapshot = self.root / "snapshot"
+        probe.collect(FakeAdapter(self.database), snapshot)
+        code, out, err = self.run_cli(
+            [
+                "baseline",
+                "--snapshot",
+                str(snapshot),
+                "--out",
+                str(self.baseline),
+                "--app-id",
+                "otherpkg01.Launcher",
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("differs from the snapshot app id", err)
+
+    def test_transform_refuses_an_unverified_baseline(self):
+        facts = guards.DeviceFacts("QN85Q70AAFXZA", "T-NKM2AKUC-2310.0")
+        baseline_mod.write_baseline(
+            self.baseline, baseline_mod.baseline_from_db(self.database, facts)
+        )
+        code, out, err = self.run_cli(
+            [
+                "transform",
+                "--source",
+                str(self.database),
+                "--output",
+                str(self.candidate),
+                "--baseline",
+                str(self.baseline),
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("verified snapshot", err)
+
+        code, out, err = self.run_cli(
+            [
+                "transform",
+                "--source",
+                str(self.database),
+                "--output",
+                str(self.candidate),
+                "--baseline",
+                str(self.baseline),
+                "--allow-unverified-baseline",
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertTrue(self.candidate.is_file())
 
     def test_guard_failure_returns_two(self):
         facts = guards.DeviceFacts("QN85Q70AAFXZA", "T-NKM2AKUC-2310.0")
@@ -83,6 +162,7 @@ class CliTests(unittest.TestCase):
                 str(self.baseline),
                 "--app-id",
                 "bad;rm",
+                "--allow-unverified-baseline",
             ]
         )
         self.assertEqual(code, 2)

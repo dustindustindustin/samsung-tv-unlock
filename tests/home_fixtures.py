@@ -95,7 +95,10 @@ def make_db(
 
 def make_baseline(database: Path) -> dict:
     facts = guards.DeviceFacts(MODEL, FIRMWARE, duid=DUID)
-    return baseline_mod.baseline_from_db(database, facts)
+    report = baseline_mod.baseline_from_db(database, facts)
+    return baseline_mod.set_provenance(
+        report, source="snapshot", verified=True
+    )
 
 
 class FakeAdapter:

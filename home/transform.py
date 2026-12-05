@@ -219,16 +219,20 @@ def transform(
     app_id: str | None = None,
     dry_run: bool = False,
     force: bool = False,
+    require_verified_baseline: bool = True,
 ) -> TransformResult:
     """Create ``output`` from ``source`` with the Home rule pointing at ``app_id``.
 
     The source is never modified. On any validation failure the candidate file
     is removed and ``TransformError`` is raised. ``app_id`` defaults to the
-    baseline's recorded app id; an explicit different value is refused.
+    baseline's recorded app id; an explicit different value is refused. A
+    baseline that did not come from a verified snapshot is refused unless the
+    caller explicitly allows it.
     """
     source = Path(source)
     output = Path(output)
     rule = guards.check_baseline(baseline)
+    guards.check_provenance(baseline, require_verified=require_verified_baseline)
     baseline_app = str(baseline.get("app_id") or "")
     if not app_id:
         app_id = baseline_app or guards.DEFAULT_APP_ID

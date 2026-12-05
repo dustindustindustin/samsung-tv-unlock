@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from home import guards, probe
+from home import baseline, guards, probe
 from tests.home_fixtures import FakeAdapter, make_db
 
 
@@ -42,6 +42,43 @@ class ProbeTests(unittest.TestCase):
         baseline = json.loads((self.out / "baseline.json").read_text(encoding="utf-8"))
         self.assertEqual(baseline["model"], "QN85Q70AAFXZA")
         self.assertEqual(baseline["app_id"], guards.DEFAULT_APP_ID)
+
+    def test_probe_baseline_records_verified_provenance(self):
+        probe.collect(self.adapter, self.out)
+        report = json.loads(
+            (self.out / "baseline.json").read_text(encoding="utf-8")
+        )
+        provenance = report["provenance"]
+        self.assertEqual(provenance["source"], "probe")
+        self.assertTrue(provenance["verified"])
+        self.assertEqual(len(provenance["database_sha256"]), 64)
+
+    def test_baseline_from_snapshot_is_bound_to_the_snapshot(self):
+        manifest = probe.collect(self.adapter, self.out)
+        report = baseline.baseline_from_snapshot(self.out)
+        self.assertEqual(report["model"], manifest["device"]["model"])
+        self.assertEqual(report["firmware"], manifest["device"]["firmware"])
+        provenance = report["provenance"]
+        self.assertEqual(provenance["source"], "snapshot")
+        self.assertTrue(provenance["verified"])
+        self.assertEqual(
+            provenance["database_sha256"], manifest["database"]["sha256"]
+        )
+        self.assertEqual(len(provenance["manifest_sha256"]), 64)
+
+    def test_baseline_from_snapshot_refuses_a_different_app_id(self):
+        probe.collect(self.adapter, self.out)
+        with self.assertRaises(guards.GuardError):
+            baseline.baseline_from_snapshot(
+                self.out, app_id="otherpkg01.Launcher"
+            )
+
+    def test_baseline_from_snapshot_refuses_a_tampered_capture(self):
+        probe.collect(self.adapter, self.out)
+        database = self.out / "db" / "app-context.db"
+        database.write_bytes(database.read_bytes() + b"\x00")
+        with self.assertRaises(guards.GuardError):
+            baseline.baseline_from_snapshot(self.out)
 
     def test_does_not_collect_secrets(self):
         probe.collect(self.adapter, self.out)

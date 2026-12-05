@@ -24,7 +24,7 @@ Only rebuild/inspect a `.wgt` when the phase is complete.
 | 2 | Launcher key/view/lifecycle fixes | QR-01, QR-02, QR-04…QR-13, QR-15 | ✅ |
 | 3 | Curation, grid viewport, key registration | TVR-03, TVR-04, TVR-06, TVR-30 | ✅ |
 | 4 | Build/deploy/secret-scan tooling | T-01…T-08, T-10, T-14, T-16 | ✅ T-01…T-08, T-10, T-14, T-16; T-11/T-12/T-15 remain experimental-only |
-| 5 | Home verification/integrity | H-01…H-09, H-12 | ✅ core; H-05 provenance note remains |
+| 5 | Home verification/integrity | H-01…H-09, H-12 | ✅ core; H-05 provenance binding done |
 | 6 | Documentation sync + final gate | DOC-01…DOC-15, TVR-24 | ✅ docs; WGT rebuilt |
 | 7 | Follow-up P2/P3 batch (path safety, wallpapers, icon, focus, poll, installer relocation) | TVR-20, TVR-22, TVR-27, TVR-29, TVR-31, TVR-34, TVR-35, TVR-36 | ✅ |
 | 8 | Next-sprint correctness: family-catalogue sync, reorder persistence, tvwindow input path + status error state, All apps header/no-wrap, fetch/visibility robustness | TVR-08 (host), TVR-18, follow-up bugs | ✅ host-side; HDMI device proof still open |
@@ -274,12 +274,21 @@ than silently closed.
 - **2026-12-05** — v0.8.7 removes the temporary `cleanhome.store.debug` trail.
   App Store behavior is unchanged from the confirmed v0.8.6 path. Rebuilt
   `build/CleanHome.wgt` (`458d4576…7c02`, v0.8.7), installed, and launched.
+- **2026-12-05** — H-05 baseline provenance bound (host-only, no TV contact).
+  `home baseline --snapshot` rebuilds the report from a verified, checksummed
+  probe capture and records provenance (database and manifest SHA-256);
+  `home transform` refuses an unverified baseline unless
+  `--allow-unverified-baseline` is explicit. Preflight now cross-checks the
+  baseline's model, firmware, schema hash, provenance hashes, and
+  `key_filter`/`managed_app` rows against the captured database. Gate:
+  **192 tests, A–AD green**; the real post-install snapshot is still GO and the
+  dry-run candidate hash is unchanged (`33cfc810…1e92`).
 
 ### Final gate
 
 | Check | Result |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 175 tests, OK |
+| `python -m unittest discover -s tests -t .` | 192 tests, OK |
 | `node tests/launcher_behavior_harness.js` | A–AD all pass |
 | `node --check apps/Launcher/main.js` | clean |
 | `python tools/secret-scan.py` | clean |
@@ -287,8 +296,8 @@ than silently closed.
 | `tools/test-home.ps1` | all host checks passed |
 | `python tools/check-package.py build/CleanHome.wgt` | clean, `458d4576…7c02` |
 
-Still deferred: the H-05 baseline-provenance note, the H2 no-op restore drill,
-and the Home write path (H-10/H-11). The standalone device checklist passed on
-2026-12-05; the post-install snapshot and both recovery copies are now in place.
+Still deferred: the H2 no-op restore drill and the Home write path (H-10/H-11).
+The standalone device checklist passed on 2026-12-05; the post-install snapshot
+and both recovery copies are now in place.
 Earlier `34d97f68…f95bb1`, `f9d330ef…bce230`, and `3c5568…d1ed4` packages are
 superseded and must not be installed.

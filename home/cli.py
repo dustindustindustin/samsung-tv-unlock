@@ -26,15 +26,36 @@ def _probe(args) -> int:
 
 
 def _baseline(args) -> int:
-    facts = guards.DeviceFacts(
-        model=args.model,
-        firmware=args.firmware,
-        duid=args.duid,
-        tizen=args.tizen,
-    )
-    report = baseline_mod.baseline_from_db(
-        Path(args.db), facts, app_id=args.app_id
-    )
+    if args.snapshot:
+        if args.db or args.model or args.firmware or args.duid or args.tizen:
+            raise guards.GuardError(
+                "--snapshot cannot be combined with --db/--model/--firmware/"
+                "--duid/--tizen; the snapshot supplies the device facts"
+            )
+        report = baseline_mod.baseline_from_snapshot(
+            Path(args.snapshot), app_id=args.app_id
+        )
+    else:
+        if not args.db or not args.model or not args.firmware:
+            raise guards.GuardError(
+                "provide --snapshot, or --db with --model and --firmware"
+            )
+        if not args.allow_unverified:
+            raise guards.GuardError(
+                "refusing an unverified baseline; rebuild it with "
+                "`home baseline --snapshot <dir>`, or pass --allow-unverified "
+                "deliberately"
+            )
+        facts = guards.DeviceFacts(
+            model=args.model,
+            firmware=args.firmware,
+            duid=args.duid,
+            tizen=args.tizen,
+        )
+        report = baseline_mod.baseline_from_db(
+            Path(args.db), facts, app_id=args.app_id or guards.DEFAULT_APP_ID
+        )
+        baseline_mod.set_provenance(report, source="manual", verified=False)
     baseline_mod.write_baseline(Path(args.out), report)
     print(json.dumps(report, indent=2))
     return 0
@@ -49,6 +70,7 @@ def _transform(args) -> int:
         app_id=args.app_id or None,
         dry_run=args.dry_run,
         force=args.force,
+        require_verified_baseline=not args.allow_unverified_baseline,
     )
     if args.diff_out:
         transform.write_diff(Path(args.diff_out), result)
@@ -110,13 +132,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=_probe)
 
     b = sub.add_parser("baseline", help="build a baseline from a captured database")
-    b.add_argument("--db", required=True)
+    b.add_argument(
+        "--snapshot",
+        default="",
+        help="verified probe snapshot; supplies device facts and the database",
+    )
+    b.add_argument("--db", default="", help="captured database (manual override)")
     b.add_argument("--out", required=True)
-    b.add_argument("--model", required=True)
-    b.add_argument("--firmware", required=True)
+    b.add_argument("--model", default="")
+    b.add_argument("--firmware", default="")
     b.add_argument("--duid", default="")
     b.add_argument("--tizen", default="")
-    b.add_argument("--app-id", default=guards.DEFAULT_APP_ID)
+    b.add_argument("--app-id", default=None)
+    b.add_argument(
+        "--allow-unverified",
+        action="store_true",
+        help="build from --db without a verified snapshot (explicit override)",
+    )
     b.set_defaults(func=_baseline)
 
     t = sub.add_parser("transform", help="produce a candidate database offline")
@@ -126,6 +158,11 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--app-id", default="", help="must match the baseline app id")
     t.add_argument("--dry-run", action="store_true")
     t.add_argument("--force", action="store_true", help="replace an existing output")
+    t.add_argument(
+        "--allow-unverified-baseline",
+        action="store_true",
+        help="accept a baseline that did not come from a verified snapshot",
+    )
     t.add_argument("--diff-out", default="")
     t.set_defaults(func=_transform)
 

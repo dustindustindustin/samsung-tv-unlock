@@ -236,6 +236,8 @@ shell is allowlisted, so the AU8000 `appinstall` transport is unavailable.
 - [ ] `preflight` reports `key_filter` (or the reason it is `unresolved`).
 - [ ] `preflight` reports whether the launcher package is in the app list.
 - [ ] `baseline.json` has exactly one **unconditional** `XF86Home` rule.
+- [ ] `python -m home baseline --snapshot snapshots\<stamp> --out <json>`
+      records verified provenance, and preflight has no provenance warning.
 - [ ] `home_appid`, `booting_appid_backup`, and `first_screen/type` are
       non-empty, or `vconf_status: unavailable` is recorded because the
       firmware closes the shell channel.
