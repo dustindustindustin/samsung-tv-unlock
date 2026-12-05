@@ -8,16 +8,31 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROFILE="${PROFILE:-peregrine-samsung}"
-APP_ID="tvunlock02.Launcher"
+if [ -z "${PROFILE:-}" ]; then
+  echo "PROFILE is required. Use tools/setup.sh, or set it to a profile from:" >&2
+  echo "  tizen security-profiles list" >&2
+  exit 1
+fi
+PACKAGE_ID="tvunlock02"
 OUT="$ROOT/build/launcher"
 SAFE="$ROOT/build/CleanHome.wgt"
-FAMILY_DIR="${CLEANHOME_FAMILY_DIR:-$HOME/Pictures/Clean Home/Family}"
+FAMILY_DIR="${CLEANHOME_FAMILY_DIR:-}"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/cleanhome-launcher.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
+PYTHON="${PYTHON:-python3}"
+if ! command -v "$PYTHON" >/dev/null 2>&1; then PYTHON=python; fi
 cp -R "$ROOT/apps/Launcher" "$STAGE/Launcher"
-python3 "$ROOT/tools/prepare-family-wallpapers.py" --source "$FAMILY_DIR" --launcher "$STAGE/Launcher"
+# Never ship local config, backups, or credentials, even if they are untracked.
+rm -f "$STAGE/Launcher/config.js" "$STAGE/Launcher/config.example.js" \
+      "$STAGE/Launcher/.DS_Store" "$STAGE/Launcher/.tproject" \
+      "$STAGE/Launcher"/*.bak "$STAGE/Launcher"/*.pem "$STAGE/Launcher"/*.p12
+rm -f "$STAGE/Launcher/wallpapers/README.md"
+find "$STAGE/Launcher" -name '.DS_Store' -delete 2>/dev/null || true
+"$PYTHON" "$ROOT/tools/build-wallpaper-catalog.py" --launcher "$STAGE/Launcher"
+if [ -n "$FAMILY_DIR" ]; then
+  "$PYTHON" "$ROOT/tools/prepare-family-wallpapers.py" --source "$FAMILY_DIR" --launcher "$STAGE/Launcher"
+fi
 
 export PATH="$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin:$PATH"
 
@@ -30,5 +45,9 @@ SRC="$(find "$OUT" -name '*.wgt' | head -1)"
 cp "$SRC" "$SAFE"
 echo "package: $SAFE ($(du -h "$SAFE" | cut -f1))"
 
+CHECK_ARGS=("$ROOT/tools/check-package.py" "$SAFE")
+if [ -d "$STAGE/Launcher/wallpapers/family" ]; then CHECK_ARGS+=(--allow-family); fi
+"$PYTHON" "${CHECK_ARGS[@]}"
+
 tizen install -n "$SAFE"
-tizen run -p "$APP_ID"
+tizen run -p "$PACKAGE_ID"

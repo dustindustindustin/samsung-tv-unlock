@@ -1,0 +1,131 @@
+# Sanitized 43-app Q70A fixture: titles and Tizen ids only.
+# Used by the headless launcher harness; no device identifiers.
+
+----app_title=Netflix----
+----app_tizen_id=org.tizen.netflix-app----
+
+----app_title=Prime Video----
+----app_tizen_id=org.tizen.primevideo----
+
+----app_title=Disney+----
+----app_tizen_id=MCmYXNxgcu.DisneyPlus----
+
+----app_title=Hulu----
+----app_tizen_id=LBUAQX1exg.Hulu----
+
+----app_title=Apple TV----
+----app_tizen_id=com.samsung.tv.aria-video----
+
+----app_title=YouTube----
+----app_tizen_id=9Ur5IzDKqV.TizenYouTube----
+
+----app_title=Peacock TV----
+----app_tizen_id=gzcc4LRFBF.Peacock----
+
+----app_title=Sling TV----
+----app_tizen_id=ZmmGjO6VKO.slingtv----
+
+----app_title=Samsung Health----
+----app_tizen_id=com.samsung.tv.samsung-health----
+
+----app_title=Browser----
+----app_tizen_id=org.tizen.browser----
+
+----app_title=Instagram----
+----app_tizen_id=zigzSWa1hy.InstagramAirwave----
+
+----app_title=Tubi - Free Movies Ã¯Â¼â€  TV----
+----app_tizen_id=3KA0pm7a7V.TubiTV----
+
+----app_title=Samsung GameBreaks----
+----app_tizen_id=jAfAs7yVDX.TheSix----
+
+----app_title=QVC+ and HSN+----
+----app_tizen_id=LImG0QPABV.QXHMarketplace----
+
+----app_title=Glance----
+----app_tizen_id=HupEmjIB4I.Glance----
+
+----app_title=Samsung Promotion----
+----app_tizen_id=yL49PNFmjW.PromotionApp----
+
+----app_title=Gallery----
+----app_tizen_id=com.samsung.tv.gallery----
+
+----app_title=Xbox----
+----app_tizen_id=GHI3a0zMSx.XboxGamePass----
+
+----app_title=Spotify - Music and Podcasts----
+----app_tizen_id=rJeHak5zRg.Spotify----
+
+----app_title=Security Center----
+----app_tizen_id=J9fZJDMi1v.SecurityCenter----
+
+----app_title=e-Manual----
+----app_tizen_id=oKZtnuTBW8.emanual----
+
+----app_title=PBS KIDS Video----
+----app_tizen_id=Rk72oKFsRS.OtterKidsProd----
+
+----app_title=Crackle----
+----app_tizen_id=U4x05tJIPF.CrackleTV----
+
+----app_title=BritBox by BBC----
+----app_tizen_id=tCyZuSsCVw.Britbox----
+
+----app_title=ViX: Cine y TV Gratis en EspaÃƒÂ±ol----
+----app_tizen_id=n3LrtEeQNd.Univision----
+
+----app_title=Pandora----
+----app_tizen_id=6ReMD8pcTY.Pandora----
+
+----app_title=AMC----
+----app_tizen_id=4bJwOYl7SZ.dist----
+
+----app_title=obeFitness----
+----app_tizen_id=Utz81nMLJp.obeFitness----
+
+----app_title=Fandango----
+----app_tizen_id=kk8MbItQ0H.VUDU----
+
+----app_title=YouTube TV----
+----app_tizen_id=PvWgqxV3Xa.YouTubeTV----
+
+----app_title=HBO Max----
+----app_tizen_id=cj37Ni3qXM.HBONow----
+
+----app_title=Viaplay----
+----app_tizen_id=niYSnzL6h1.Viaplay----
+
+----app_title=Freevee----
+----app_tizen_id=OK2Rdkjmsi.IMDbTV----
+
+----app_title=Chat Together----
+----app_tizen_id=com.samsung.tv.social-chat-app----
+
+----app_title=Crunchyroll----
+----app_tizen_id=OGLLvqej7u.CrunchyrollWebApp----
+
+----app_title=Paramount+----
+----app_tizen_id=rJyOSqC6Up.CBSAllAccess----
+
+----app_title=STARZ----
+----app_tizen_id=VtuWAiZdHN.STARZPlay----
+
+----app_title=Angel Studios----
+----app_tizen_id=4j8Nf2XKwh.basic----
+
+----app_title=AMC+----
+----app_tizen_id=Ob3XhAVMu6.amcplus----
+
+----app_title=ESPN----
+----app_tizen_id=XtU8fQk2gN.ESPN----
+
+----app_title=klyq----
+----app_tizen_id=9TYrsHWbaB.klyq----
+
+----app_title=Tessel----
+----app_tizen_id=madebypatk.vlcweb----
+
+----app_title=Jellyfin----
+----app_tizen_id=AprZAARz4r.Jellyfin----

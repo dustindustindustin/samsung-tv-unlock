@@ -9,12 +9,17 @@ while lsof -ti tcp:"$PORT" >/dev/null 2>&1; do
   PORT=$((PORT + 1))
 done
 
-python3 "$ROOT/tools/preview_server.py" "$ROOT/apps/Launcher" "$PORT" &
+PYTHON="${PYTHON:-python3}"
+command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python
+"$PYTHON" "$ROOT/tools/build-wallpaper-catalog.py" --launcher "$ROOT/apps/Launcher"
+"$PYTHON" "$ROOT/tools/preview_server.py" "$ROOT/apps/Launcher" "$PORT" &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true' EXIT
 sleep 0.7
 URL="http://127.0.0.1:$PORT/"
 echo "Clean Home preview: $URL"
 echo "Edit apps/Launcher/* and refresh the browser. Ctrl+C stops the server."
-open "$URL" 2>/dev/null || true
+if command -v open >/dev/null 2>&1; then open "$URL" 2>/dev/null || true
+elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" 2>/dev/null || true
+fi
 wait "$PID"

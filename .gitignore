@@ -1,5 +1,5 @@
 build/
-agent/bridge.js
+experimental/agent/bridge.js
 __pycache__/
 *.pyc
 .venv/
@@ -9,10 +9,30 @@ __pycache__/
 author-signature.xml
 signature1.xml
 apps/Launcher/config.js
-apps/Launcher/wallpapers/*.mp4
-apps/Launcher/wallpapers/*.jpg
+apps/Launcher/wallpapers/*
+!apps/Launcher/wallpapers/README.md
+apps/Launcher/wallpapers/family/
+apps/Launcher/wallpapers/thumbs/
 PLAN-ambient-dashboard.md
 .DS_Store
 **/.DS_Store
+
+# local state, backups, and credentials
+.cleanhome/
+Backups/
+SamsungCertificate/
+snapshots/
+*.wgt
+*.bak
+*.db-journal
+*.db-wal
+*.db-shm
+*.pem
+*.p12
+*.key
+*.jks
+*.keystore
+*.token
+*.secret
 
 launcher-icon.png
