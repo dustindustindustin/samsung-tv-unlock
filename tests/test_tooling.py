@@ -36,6 +36,16 @@ class DeployCommandTests(unittest.TestCase):
         build = (TOOLS / "build-windows.ps1").read_text(encoding="utf-8")
         self.assertIn('tizen run failed', build)
 
+    def test_launch_has_sdb_was_execute_fallback(self):
+        # The Tizen 6.1 run CLI can NPE after a clean install; both supported
+        # deploy paths must fall back to the TV's fixed was_execute command.
+        build = (TOOLS / "build-windows.ps1").read_text(encoding="utf-8")
+        deploy = (TOOLS / "deploy-launcher.sh").read_text(encoding="utf-8")
+        self.assertIn('was_execute "tvunlock02.Launcher"', build)
+        self.assertIn('was_execute "$APP_ID"', deploy)
+        self.assertIn('launched|launch app', build)
+        self.assertIn('*launched*|*"launch app"*', deploy)
+
     def test_preview_quotes_paths(self):
         preview = (TOOLS / "preview-windows.ps1").read_text(encoding="utf-8")
         self.assertIn("$arguments = '\"{0}\" \"{1}\" {2}'", preview)

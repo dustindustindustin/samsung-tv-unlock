@@ -116,6 +116,21 @@ class LauncherBehaviorTests(unittest.TestCase):
         # The modal guard must not depend on KeyboardEvent.repeat.
         self.scenario("R")
 
+    def test_scenario_l_icon_paths_are_allowlisted(self):
+        # Only package-relative paths and known Tizen app roots are rendered as
+        # app icons; traversal, remote, and arbitrary absolute paths fall back.
+        self.scenario("L")
+
+    def test_scenario_m_wallpaper_catalog_filters_unsafe_entries(self):
+        # The inline catalog drops traversal/absolute/remote/missing media and
+        # keeps the local, probeable entries.
+        self.scenario("M")
+
+    def test_scenario_n_device_status_polls_only_in_settings(self):
+        # No background device reads while Settings is closed; opening it reads
+        # the current network/input state immediately.
+        self.scenario("N")
+
     def test_scenario_o_videosource_error_is_visible(self):
         # A failed VIDEOSOURCE read shows "Unavailable", not a permanent
         # "Checking…".
@@ -146,6 +161,56 @@ class LauncherBehaviorTests(unittest.TestCase):
     def test_scenario_v_grid_header_and_row_safe_focus(self):
         # The All apps header is visible and left/right stops at row edges.
         self.scenario("V")
+
+    def test_scenario_w_family_carousel_restores_saved_wallpaper(self):
+        # The saved family photo is restored before the carousel starts, then
+        # advances from that photo. (The carousel used to overwrite it first.)
+        self.scenario("W")
+
+    def test_scenario_x_explicit_wallpaper_stops_carousel(self):
+        # Selecting a non-family wallpaper stops the carousel and keeps it
+        # stopped; the preference survives the automatic interval.
+        self.scenario("X")
+
+    def test_scenario_y_empty_refresh_keeps_cached_apps(self):
+        # A transient empty getAppsInfo response must not blank the launcher or
+        # overwrite the app cache.
+        self.scenario("Y")
+
+    def test_scenario_z_ok_while_loading_is_inert(self):
+        # Pressing OK during the cold-boot list load must not launch or retry.
+        self.scenario("Z")
+
+    def test_scenario_aa_youtube_tv_wrapper_is_deduped(self):
+        # The TV exposes both PvWgqxV3Xa.YouTubeTV and a Samsung Cobalt wrapper
+        # named YoutubeTV that opens the same service. Only the real package
+        # may remain in All apps or the dock.
+        self.scenario("AA")
+
+    def test_scenario_ab_app_store_uses_ui_app_id(self):
+        # A cold App Store launch must use org.volt.apps, not the component id
+        # that can accept launch() without painting.
+        self.scenario("AB")
+
+    def test_scenario_ac_app_store_fallbacks_are_ordered(self):
+        # If the UI app id fails, the component/package ids remain ordered
+        # fallbacks.
+        self.scenario("AC")
+
+    def test_scenario_ad_running_store_uses_resume_path(self):
+        # A store already in the running context list is resumed through
+        # com.samsung.tv.store, not the cold app-control path.
+        self.scenario("AD")
+
+    def test_every_harness_scenario_passes(self):
+        # The per-scenario tests name the expected coverage; this also catches a
+        # new scenario name that nobody remembered to wrap.
+        self.assertTrue(
+            self.verdict.get("ok"),
+            "harness reported a failed scenario: "
+            + json.dumps({k: v for k, v in self.verdict.get("scenarios", {}).items()
+                          if not v.get("ok")}),
+        )
 
 
 if __name__ == "__main__":

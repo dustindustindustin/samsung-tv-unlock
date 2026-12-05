@@ -180,7 +180,7 @@ function makeTvWindow(log, options) {
 
 function makeTizen(log, apps, options) {
   options = options || {};
-  return {
+  var tizen = {
     application: {
       launch(id, ok, err) {
         log.push({ api: "launch", id });
@@ -216,6 +216,24 @@ function makeTizen(log, apps, options) {
       this.type = type; this.uri = uri; this.data = data;
     }
   };
+  if (options.appContexts) {
+    tizen.application.getAppsContext = function (ok, err) {
+      log.push({ api: "getAppsContext" });
+      ok(options.appContexts.map(id => ({ id: "ctx-" + id, appId: id })));
+    };
+  }
+  if (options.appControl) {
+    tizen.application.launchAppControl = function (control, id, ok, err) {
+      log.push({ api: "launchAppControl", id, operation: control && control.type,
+        data: control && control.data });
+      if (options.appControlError) {
+        if (err) err(new Error("app control failed"));
+        return;
+      }
+      if (ok) ok();
+    };
+  }
+  return tizen;
 }
 
 function makeKeyEvent(keyCode, repeat, omitRepeat) {
@@ -254,6 +272,9 @@ function boot(options) {
   }
   byId.get("grid-viewport").clientHeight = 720;
   byId.get("empty-hint").hidden = true;
+  if (options.storage) {
+    for (const [key, value] of Object.entries(options.storage)) storage.setItem(key, value);
+  }
   if (options.store) storage.setItem("cleanhome.v2", options.store);
   let toastVal = "";
   Object.defineProperty(byId.get("toast"), "textContent", {
@@ -460,6 +481,27 @@ const BAD_GOOD_CATALOG = [
   { id: "remote", name: "Remote Wall", file: "https://evil.test/x.png", still: true },
   { id: "absolute", name: "Absolute Wall", file: "/etc/passwd", still: true },
   { id: "missing", name: "Missing Wall", file: "wallpapers/missing.png", still: true }
+];
+
+/* Two family stills for carousel restore/stop coverage. */
+const FAMILY_CATALOG = [
+  { id: "family-one", name: "Family One", category: "family", still: true,
+    file: "wallpapers/family/one.png", thumb: "wallpapers/thumbs/family/one.jpg" },
+  { id: "family-two", name: "Family Two", category: "family", still: true,
+    file: "wallpapers/family/two.png", thumb: "wallpapers/thumbs/family/two.jpg" }
+];
+
+/* The real TV reports both the YouTube TV package and a Samsung Cobalt
+ * wrapper named "YoutubeTV". They open the same service; only the real package
+ * should survive curation. */
+const YOUTUBE_TV_DUPLICATE_APPS = [
+  { id: "9Ur5IzDKqV.TizenYouTube", name: "YouTube" },
+  { id: "com.samsung.tv.cobalt-yt", name: "YouTube" },
+  { id: "PvWgqxV3Xa.YouTubeTV", name: "YouTube TV",
+    iconPath: "/opt/usr/apps/PvWgqxV3Xa/shared/res/PvWgqxV3Xa.YouTubeTV.png" },
+  { id: "com.samsung.tv.cobalt-yttv", name: "YoutubeTV" },
+  { id: "com.samsung.tv.cobalt-ytkids", name: "YoutubeKids" },
+  { id: "com.samsung.tv.cobalt-app-1566", name: "YouTubeTestSuite" }
 ];
 
 function sanity(env, assert) {
@@ -901,6 +943,142 @@ function scenarioV(env, assert) {
     "V: Left at the start of a row must not wrap to the previous row, got " + focusedIndex(grid));
 }
 
+/* Restoring a saved family photo must not be overwritten by the carousel's
+ * first photo. After the interval the carousel advances to the next family
+ * entry (wrapping past the saved "two" back to "one"). */
+function scenarioW(env, assert) {
+  assert(env.storage.getItem("tv-wallpaper") === "family-two",
+    "W: boot should restore the saved family wallpaper, got " +
+    JSON.stringify(env.storage.getItem("tv-wallpaper")));
+  env.clock.advance(46000);
+  assert(env.storage.getItem("tv-wallpaper") === "family-one",
+    "W: the carousel should advance from the saved photo, got " +
+    JSON.stringify(env.storage.getItem("tv-wallpaper")));
+}
+
+/* Choosing a non-family wallpaper is an explicit choice: it stops the
+ * carousel and that stays true after the old interval. */
+function scenarioX(env, assert) {
+  env.press(38); env.release(38);
+  for (let i = 0; i < 4; i++) { env.press(39); env.release(39); } // Wallpaper
+  env.press(13); env.release(13);
+  assert(env.byId.get("wallpicker").hidden === false, "X: picker should open");
+  env.press(37); env.release(37); // saved family-one -> Off
+  env.press(13); env.release(13);
+  assert(env.storage.getItem("tv-wallpaper") === "off",
+    "X: selecting Off should apply it, got " + JSON.stringify(env.storage.getItem("tv-wallpaper")));
+  assert(env.storage.getItem("family-carousel") === "0",
+    "X: selecting a non-family wallpaper should stop the carousel");
+  env.clock.advance(50000);
+  assert(env.storage.getItem("tv-wallpaper") === "off",
+    "X: a stopped carousel must not change the wallpaper later");
+}
+
+/* A refresh that returns an empty list while cached apps are on screen must
+ * not blank the launcher or overwrite the cache. */
+function scenarioY(env, assert) {
+  const dock = env.byId.get("dock");
+  const beforeDock = tileNames(dock).join(",");
+  const beforeCache = env.storage.getItem("cleanhome.apps.v1");
+  env.press(38); env.release(38);
+  env.press(39); env.release(39); // Refresh
+  env.press(13); env.release(13);
+  env.clock.advance(200);
+  assert(tileNames(dock).join(",") === beforeDock,
+    "Y: an empty refresh must keep the cached dock, got [" + tileNames(dock).join(", ") + "]");
+  assert(tileNames(env.byId.get("grid")).length === 8,
+    "Y: an empty refresh must keep the cached All apps list");
+  assert(env.storage.getItem("cleanhome.apps.v1") === beforeCache,
+    "Y: an empty refresh must not overwrite the app cache");
+  assert(env.toastWrites.some(t => /keeping cached/i.test(t)),
+    "Y: the empty refresh should explain that cached apps were kept, got " +
+    JSON.stringify(env.toastWrites));
+}
+
+/* OK can be pressed while the cold-boot list is still loading. It must not
+ * launch or trigger a duplicate fetch. */
+function scenarioZ(env, assert) {
+  const before = env.log.filter(c => c.api === "getAppsInfo").length;
+  const beforeLaunches = env.log.filter(c => c.api === "launch").length;
+  env.press(13); env.release(13);
+  env.clock.advance(100);
+  assert(env.log.filter(c => c.api === "getAppsInfo").length === before,
+    "Z: OK while loading must not issue an extra app fetch");
+  assert(env.log.filter(c => c.api === "launch").length === beforeLaunches,
+    "Z: OK while loading must not launch an app");
+}
+
+/* The TV's getAppsInfo list contains both the real YouTube TV package and a
+ * Samsung Cobalt wrapper with a similar name. Only the real package may remain
+ * in All apps or the dock. */
+function scenarioAA(env, assert) {
+  const names = tileNames(env.byId.get("grid"));
+  const youtubeTv = names.filter(name => /^youtube\s*tv$/i.test(name));
+  assert(youtubeTv.length === 1,
+    "AA: expected one YouTube TV entry, got [" + names.join(", ") + "]");
+  assert(names.includes("YouTube TV"),
+    "AA: the real YouTube TV package should remain visible");
+  assert(!names.includes("YoutubeTV"),
+    "AA: the Samsung Cobalt YoutubeTV wrapper must be deduped");
+  assert(names.filter(name => /^youtube$/i.test(name)).length === 1,
+    "AA: the Cobalt YouTube wrapper must not duplicate YouTube");
+  assert(!names.includes("YouTubeTestSuite"),
+    "AA: test-suite apps must stay hidden");
+  const store = JSON.parse(env.storage.getItem("cleanhome.v2") || "{}");
+  assert((store.dock || []).indexOf("com.samsung.tv.cobalt-yttv") < 0,
+    "AA: the wrapper must not be persisted in the dock, got " +
+    JSON.stringify(store.dock));
+}
+
+/* The App Store must be launched through its main app-control first. A direct
+ * launch can succeed without painting after the store UI was closed. */
+function scenarioAB(env, assert) {
+  env.press(38); env.release(38);
+  for (let i = 0; i < 3; i++) { env.press(39); env.release(39); } // Store
+  env.press(13); env.release(13);
+  const controls = env.log.filter(c => c.api === "launchAppControl");
+  assert(controls.length === 1 &&
+      controls[0].id === "com.samsung.tv.store" &&
+      controls[0].operation === "http://tizen.org/appcontrol/operation/view",
+    "AB: expected the store view app-control, got " + JSON.stringify(controls));
+  const data = (controls[0].data || []).map(d => [d.type, d.values]);
+  assert(JSON.stringify(data) === JSON.stringify([["Sub_Menu", ["main"]]]),
+    "AB: expected Sub_Menu=main, got " + JSON.stringify(data));
+  assert(env.log.filter(c => c.api === "launch").length === 0,
+    "AB: app control success should not also direct-launch the store");
+}
+
+/* If the store app-control is unavailable, direct launch falls back in order:
+ * the UI app id first, then the component ids. */
+function scenarioAC(env, assert) {
+  env.press(38); env.release(38);
+  for (let i = 0; i < 3; i++) { env.press(39); env.release(39); } // Store
+  env.press(13); env.release(13);
+  assert(env.log.filter(c => c.api === "launchAppControl").length === 2,
+    "AC: both app-control shapes should be tried first");
+  const launches = env.log.filter(c => c.api === "launch").map(c => c.id);
+  assert(launches.length === 2 &&
+      launches[0] === "org.volt.apps" &&
+      launches[1] === "com.samsung.tv.coba.apps",
+    "AC: expected the App Store fallback order, got " + JSON.stringify(launches));
+}
+
+/* If both app-control shapes fail, a store that is still in the running
+ * context list is resumed through its package id. */
+function scenarioAD(env, assert) {
+  env.press(38); env.release(38);
+  for (let i = 0; i < 3; i++) { env.press(39); env.release(39); } // Store
+  env.press(13); env.release(13);
+  assert(env.log.filter(c => c.api === "launchAppControl").length === 2,
+    "AD: both app-control shapes should be tried first");
+  assert(env.log.filter(c => c.api === "getAppsContext").length === 1,
+    "AD: the direct fallback should inspect running contexts");
+  const launches = env.log.filter(c => c.api === "launch").map(c => c.id);
+  assert(launches.length === 1 && launches[0] === "com.samsung.tv.store",
+    "AD: a running store should resume via com.samsung.tv.store, got " +
+    JSON.stringify(launches));
+}
+
 /* --------------------------------------------------------------- runner */
 async function runScenario(name, drive, options) {
   options = options || {};
@@ -921,9 +1099,12 @@ async function main() {
     F: scenarioF, G: scenarioG, H: scenarioH, I: scenarioI, J: scenarioJ,
     K: scenarioK, L: scenarioL, M: scenarioM, N: scenarioN, R: scenarioR,
     O: scenarioO, P: scenarioP, Q: scenarioQ, S: scenarioS, T: scenarioT,
-    U: scenarioU, V: scenarioV
+    U: scenarioU, V: scenarioV, W: scenarioW, X: scenarioX, Y: scenarioY,
+    Z: scenarioZ, AA: scenarioAA, AB: scenarioAB, AC: scenarioAC,
+    AD: scenarioAD
   };
   const needsSnapshot = !SNAPSHOT_APPS;
+  const freshAppsCache = JSON.stringify({ t: Date.now(), apps: FIXTURE_APPS });
   const options = {
     E: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot },
     I: { tizenApps: "ERROR", skipSanity: true },
@@ -949,7 +1130,23 @@ async function main() {
     },
     S: { tizenApps: "ERROR", skipSanity: true },
     T: { tizenApps: "ERROR", skipSanity: true },
-    U: { tizenApps: "HANG", skipSanity: true }
+    U: { tizenApps: "HANG", skipSanity: true },
+    W: {
+      catalog: FAMILY_CATALOG,
+      storage: { "family-carousel": "1", "tv-wallpaper": "family-two" }
+    },
+    X: {
+      catalog: FAMILY_CATALOG,
+      storage: { "family-carousel": "1", "tv-wallpaper": "family-one" }
+    },
+    Y: { tizenApps: [], storage: { "cleanhome.apps.v1": freshAppsCache } },
+    Z: { tizenApps: "HANG", skipSanity: true },
+    AA: { tizenApps: YOUTUBE_TV_DUPLICATE_APPS, skipSanity: true },
+    AB: { appControl: true, appContexts: [] },
+    AC: { appControl: true, appControlError: true, appContexts: [],
+          launchErrorIds: { "org.volt.apps": true } },
+    AD: { appControl: true, appControlError: true,
+          appContexts: ["com.samsung.tv.store"] }
   };
   const results = {};
   for (const name of Object.keys(scenarios)) {

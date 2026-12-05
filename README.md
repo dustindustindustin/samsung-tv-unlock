@@ -36,17 +36,18 @@ dock is built from the installed app list.*
 The full-scope tooling is quarantined under
 [`experimental/`](experimental/README.md) and is **not supported**.
 
-## Current status (2026-12-04)
+## Current status (2026-12-05)
 
 | Item | State |
 |---|---|
-| Standalone launcher | Host-side fixes for the next sprint landed: family-catalog sync, reorder persistence, `tvwindow` input path + status error state, All apps header/no-wrap, and loading/error robustness. **Still NO-GO for the first TV test** until the device checklist proves HDMI switching, system app IDs, and resume — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
+| Standalone launcher | First standalone device checklist **passed** on 2026-12-05 (owner-verified: dock, app launch, modals, reorder, grid, wallpaper, Settings, HDMI/source switching, system app IDs, and resume). Keep installed; the Home takeover remains separately gated — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
-| Signed package | `build/CleanHome.wgt` — rebuilt 2026-12-04 after the sprint fixes (v0.8.0); SHA-256 `34d97f68b94e8f9568189599d7a5c865c21079c7cb3699b4f590f95c1ef95bb1`; still requires the device checklist and owner approval |
+| Signed package | `build/CleanHome.wgt` — rebuilt 2026-12-05 with the YouTube TV dedupe and App Store relaunch fix (v0.8.7); SHA-256 `458d4576db7b62af5f67475fd48910036105ddd466ea593b2217dc6f97857c02`; installed and launched on the Q70A. Home takeover is a separate gate |
+| TV install | v0.8.7 installed on `QN85Q70AAFXZA` on 2026-12-05. v0.8.1 passed the full standalone checklist; v0.8.2 fixed the duplicate YouTube TV tile (confirmed); v0.8.6 fixed App Store reopening (confirmed) and v0.8.7 removes the temporary diagnostic trail. Not uninstalled |
 | TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
-| Recovery bundles | Two hash-checked copies (PC + USB); verify now also checks `SHA256SUMS` |
-| Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
+| Recovery bundles | Four hash-checked copies: stock and post-install snapshots, each on PC + USB |
+| Home takeover | H0/H1 done; post-install snapshot + two verified bundles captured 2026-12-05; H2 restore drill still blocked on the write path |
 
 ## Requirements
 
@@ -85,6 +86,11 @@ The full-scope tooling is quarantined under
    ```
 
 5. Open **Clean Home** from the TV's Apps list.
+
+On this TV's Tizen 6.1 CLI, `tizen run -p` can throw a `NullPointerException`
+after a clean install. The Windows and Unix deploy paths fall back to
+`sdb shell 0 was_execute tvunlock02.Launcher`. If both launch paths fail, the
+app is still installed and can be opened from the TV's Apps list.
 
 On Unix, `tools/setup.sh --tv <IP> --profile <profile>` and
 `PROFILE=<profile> tools/deploy-launcher.sh` do the same job.
@@ -157,8 +163,11 @@ They are not copied into Git. Use only photos you have the right to display.
 
 `All apps` is a curated list: Samsung's internal components stay hidden, while
 viewer-facing apps (including Apple TV, Browser, and YouTube TV) are shown.
+Samsung's duplicate Cobalt wrappers, such as `com.samsung.tv.cobalt-yttv`
+(“YoutubeTV”), are deduped against the real package when it is installed.
 Anything hidden is still installed and remains reachable from Samsung's Smart
-Hub. The registry is `isCurated()` / `HIDE_IDS` in `apps/Launcher/main.js`.
+Hub. The registry is `isCurated()` / `HIDE_IDS` / `DUPLICATE_IDS` in
+`apps/Launcher/main.js`.
 
 ### App list updates
 
@@ -182,7 +191,7 @@ stays out until then.
 | [`docs/CERTIFICATE.md`](docs/CERTIFICATE.md) | Tizen Studio, DUID, and the Samsung certificate |
 | [`docs/DEVICE-TEST.md`](docs/DEVICE-TEST.md) | Standalone device checklist plus the separate Home gate |
 | [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) | Canonical fix tracker: current phase/finding status and remaining blockers |
-| [`docs/IMPLEMENTATION-PLAN-2026-12-04.md`](docs/IMPLEMENTATION-PLAN-2026-12-04.md) | 2026-12-04 resolution plan, final host gate, and deferred items |
+| [`docs/IMPLEMENTATION-PLAN-2026-12-04.md`](docs/IMPLEMENTATION-PLAN-2026-12-04.md) | 2026-12-04 resolution plan, final host gate, and deferred items (updated 2026-12-05) |
 | [`docs/LAUNCHER-DESIGN.md`](docs/LAUNCHER-DESIGN.md) | Focus model, layout, motion, and performance budget |
 | [`docs/archive/`](docs/archive/README.md) | Historical reviews, the frozen hardening register, and reference data (not current guidance) |
 
@@ -204,8 +213,10 @@ The suite covers the launcher offline scan, a headless behavior test (modal OK
 handling, dock bootstrap, reorder persistence/cancel, Edit Home view state,
 cold-boot failure and retry, fetch timeout, visibility retry, grid clamping and
 row-safe left/right, icon-path allowlisting, catalog filtering/probing,
-HDMI/VIDEOSOURCE status and tvwindow fallback, and Settings-only device
-polling), package contents, wallpapers and family-catalog sync, build/deploy
+HDMI/VIDEOSOURCE status and tvwindow fallback, Settings-only device polling,
+family-carousel restore/stop, empty-refresh cache safety, loading-key guards,
+duplicate YouTube/YouTube TV wrapper curation, and App Store main deep-link
+relaunch), package contents, wallpapers and family-catalog sync, build/deploy
 tooling, installer hardening, and the `home/` probe/transform/preflight/backup
 tooling. The package check fails on local config, credentials, build/editor
 files, private family media, zero-byte assets, network privileges, or outbound

@@ -14,6 +14,7 @@ if [ -z "${PROFILE:-}" ]; then
   exit 1
 fi
 PACKAGE_ID="tvunlock02"
+APP_ID="tvunlock02.Launcher"
 OUT="$ROOT/build/launcher"
 SAFE="$ROOT/build/CleanHome.wgt"
 FAMILY_DIR="${CLEANHOME_FAMILY_DIR:-}"
@@ -50,4 +51,18 @@ if [ -d "$STAGE/Launcher/wallpapers/family" ]; then CHECK_ARGS+=(--allow-family)
 "$PYTHON" "${CHECK_ARGS[@]}"
 
 tizen install -n "$SAFE"
-tizen run -p "$PACKAGE_ID"
+# tizen run -p takes the package id, not the application id. On this Tizen 6.1
+# CLI the run command can NPE after a clean install, so fall back to the TV's
+# fixed was_execute command (application id) before failing the deploy.
+if ! tizen run -p "$PACKAGE_ID"; then
+  echo "tizen run failed; trying sdb shell 0 was_execute $APP_ID" >&2
+  LAUNCH_OUT="$(sdb shell 0 was_execute "$APP_ID" 2>&1 || true)"
+  if [ -n "$LAUNCH_OUT" ]; then printf '%s\n' "$LAUNCH_OUT"; fi
+  case "$LAUNCH_OUT" in
+    *launched*|*"launch app"*) ;;
+    *)
+      echo "app launch failed; install succeeded — open Clean Home from the TV's Apps list." >&2
+      exit 1
+      ;;
+  esac
+fi

@@ -4,17 +4,17 @@ This is the complete record of the Home-button takeover: what it can do, what wa
 verified on this specific TV, the exact workflow, and what is still blocked.
 The standalone launcher is unaffected and remains the default release.
 
-**Status as of 2026-12-03:**
+**Status as of 2026-12-05:**
 
 | Phase | State |
 |---|---|
 | H0 — read-only capture on the Q70A | **Done** (`snapshots/q70a-first`) |
 | H1 — offline DB transformer | **Done**, validated against the real capture |
-| H2 — verified backup + restore drill | Host side done, **two hash-checked copies** (recreate with the checksum-v2 code); the no-op restore drill is **blocked** on an unproven write path |
+| H2 — verified backup + restore drill | Host side done, including a post-install capture and **two verified copies**; the no-op restore drill is **blocked** on an unproven write path |
 | H3 — apply Home key | Not started |
 | H4 — wake / first-screen keys | Not started; vconf is unreadable on this firmware |
 | H5 — productise and guard | Not started |
-| Launcher install | Built and signed, **not installed** |
+| Launcher install | **Installed** on 2026-12-05 (v0.8.7); standalone checklist passed on v0.8.1 |
 
 Nothing in `home/` is packaged into the `.wgt`, and nothing runs automatically.
 
@@ -171,9 +171,11 @@ path stays blocked.
 | Schema and `key_filter` / `managed_app` rows | Pass — captured in `baseline.json` |
 | vconf Home/wake keys | **Fail — `vconftool` refused** |
 | Home mechanism identified | Pass — `key_filter` |
-| Launcher installed under this certificate | **Pending** — built, not installed |
+| Launcher installed under this certificate | **Pass** — v0.8.7 installed 2026-12-05; launched via `sdb shell 0 was_execute` |
+| Standalone app checklist | **Pass** — owner-verified 2026-12-05, including HDMI/source switching and resume |
+| Post-install snapshot | **Pass** — `q70a-post-install-2026-12-05`; `verify` clean, `preflight` `GO` |
 | Stock DB hash + integrity | Pass |
-| Second offline copy | Pass |
+| Second offline copy | Pass — stock and post-install copies |
 
 **Stop rule:** an empty required value, schema mismatch, missing rule, or failed
 pull means stop. An empty baseline is indistinguishable from "no value".
@@ -242,6 +244,26 @@ blocker if the route is `unresolved`.
 
 `GO` clears only the **backup gate**. It is not permission to apply anything.
 
+### Post-install capture — `snapshots/q70a-post-install-2026-12-05`
+
+Captured read-only on 2026-12-05 after installing the launcher.
+
+| Fact | Result |
+|---|---|
+| `verify` | `snapshot: clean` |
+| `preflight` | `verdict: GO for the backup gate` |
+| DB SHA-256 | `5a5fdb1c270243733010da9b209fde1e170b080bb97141d106c67ff0be42ec44` (unchanged from stock) |
+| Schema hash | `cf2cf02fbb95b4b387689ca4eb637f957daa777a807acb98421e1593e1c524f2` (unchanged) |
+| Launcher in app list | Yes — `tvunlock02.Launcher`, `app_installed: true` |
+| `managed_app` | Launcher not present yet; the transformer inserts it |
+| Sidecars | Active `-journal` captured (33,344 bytes); `-wal`/`-shm` absent |
+| Warnings | Journal/WAL present; vconf unreadable; one conditional `XF86Home` rule |
+
+The launcher install did not change the main `.app-context.db` file. The
+subsequent v0.8.2–v0.8.7 app-only updates also leave this database unchanged, so
+the capture remains the post-install baseline. A quiesced capture remains safer
+for the eventual restore drill.
+
 ---
 
 ## 7. Recovery bundles (H2 host side)
@@ -265,12 +287,14 @@ refuses an unverified snapshot, an existing destination, or a hash mismatch. It
 never includes certificates or tokens. There is no signature; a writer who can
 rewrite every hash can still forge a consistent bundle.
 
-**Current copies (verified 2026-12-03):**
+**Current copies (verified 2026-12-03 and 2026-12-05):**
 
 | Copy | Location | Result |
 |---|---|---|
-| A | `%USERPROFILE%\Backups\cleanhome\q70a-first-a` | `backup: clean` |
-| B | `E:\cleanhome-backups\q70a-first-b` (USB) | `backup: clean` |
+| Stock A | `%USERPROFILE%\Backups\cleanhome\q70a-first-a` | `backup: clean` |
+| Stock B | `E:\cleanhome-backups\q70a-first-b` (USB) | `backup: clean` |
+| Post-install A | `%USERPROFILE%\Backups\cleanhome\q70a-post-install-2026-12-05-a` | `backup: clean` |
+| Post-install B | `E:\cleanhome-backups\q70a-post-install-2026-12-05-b` (USB) | `backup: clean` |
 
 Each bundle's `SHA256SUMS` now covers its own `BACKUP.json`; separately created
 copies are not expected to be byte-identical (notes/timestamps differ). Keep
@@ -305,7 +329,9 @@ The transformer:
 On the real capture it produced one row update (`rowid 86`) and one insert
 (`managed_app` rowid 91), with candidate SHA-256
 `33cfc81057cb7e71021008e45980fe60111a1086b6ea852fde5982605fd51e92`.
-Dry-run deletes the candidate; remove `--dry-run` to keep it for review.
+The dry-run was repeated against `q70a-post-install-2026-12-05` and produced the
+same candidate hash, one row update, and one insert. Dry-run deletes the
+candidate; remove `--dry-run` to keep it for review.
 
 `build/` is gitignored.
 
@@ -317,13 +343,20 @@ Dry-run deletes the candidate; remove `--dry-run` to keep it for review.
       not been tested. The UID-901 route is closed on this firmware.
 - [ ] **The no-op restore drill.** Push the unchanged stock DB, power-cycle,
       and prove the TV boots and Samsung Home still works.
-- [ ] **The launcher install.** Built and signed; install it and confirm it
-      launches before changing the route.
+- [x] **The launcher install.** v0.8.7 installed 2026-12-05; launch confirmed
+      with `sdb shell 0 was_execute tvunlock02.Launcher` after a Tizen CLI
+      `tizen run` NPE.
+- [x] **Physical standalone checklist.** Owner reports all on-device app
+      behaviors passed on 2026-12-05, including HDMI/source switching and
+      resume. Uninstall was not performed.
 - [ ] **vconf / wake keys.** Unreadable on this firmware; H4 cannot proceed
       without a read path.
 - [ ] **Owner acceptance of Tier-2 risk and warranty impact**, before the first
       intentional change.
-- [ ] **A fresh snapshot after the launcher install** (it changes `managed_app`).
+- [x] **A fresh snapshot after the launcher install** —
+      `snapshots/q70a-post-install-2026-12-05`; `verify` clean, `preflight`
+      `GO`, two verified recovery bundles. The launcher install did not change
+      the main DB.
 
 Until those pass, `home/` is read-only toward the TV database. The probe may
 create a temporary UID-901 staging copy and removes it in a `finally` block.

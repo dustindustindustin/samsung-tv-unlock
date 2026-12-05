@@ -216,7 +216,11 @@
     wallpaperIndex = (i + WALLPAPERS.length) % WALLPAPERS.length;
     var wp = WALLPAPERS[wallpaperIndex];
     var still = isStillWallpaper(wp);
-    if (!isFamilyWallpaper(wp) && !options.fromCarousel) stopFamilyCarousel();
+    // Only an explicit viewer choice clears the carousel preference. Silent
+    // restores at boot must not erase it before restoreFamilyCarousel() runs.
+    if (!isFamilyWallpaper(wp) && !options.fromCarousel && !options.silent) {
+      stopFamilyCarousel();
+    }
     if (el.wallpaperStill) {
       if (still) {
         showStill(wp.file || wp.thumb, !!options.fromCarousel || isFamilyWallpaper(wp));
@@ -350,7 +354,6 @@
         ? filtered
         : WALLPAPERS.filter(function (w) { return !w.file; });
       if (state.wallOpen) renderWallPicker();
-      restoreFamilyCarousel();
       done();
     });
   }
@@ -360,23 +363,32 @@
     function settle() {
       if (settled) return;
       settled = true;
-      if (applySavedWallpaper()) { restoreFamilyCarousel(); return; }
-      if (hasTizen()) { setWallpaper(0, { silent: true }); return; }
-      // Browser preview: start on one of the bundled wallpapers, not black.
-      var pick = 1;
-      for (var i = 0; i < WALLPAPERS.length; i++) {
-        if (WALLPAPERS[i].id === "crimson-bonsai-minimalist") { pick = i; break; }
+      // Apply the saved still/video first, then restore the carousel. Doing it
+      // the other way round let the carousel overwrite tv-wallpaper with its
+      // first family photo before the saved choice was read.
+      if (!applySavedWallpaper()) {
+        if (hasTizen()) {
+          setWallpaper(0, { silent: true });
+        } else {
+          // Browser preview: start on one of the bundled wallpapers, not black.
+          var pick = 1;
+          for (var i = 0; i < WALLPAPERS.length; i++) {
+            if (WALLPAPERS[i].id === "crimson-bonsai-minimalist") { pick = i; break; }
+          }
+          setWallpaper(pick, { silent: true });
+        }
       }
-      setWallpaper(pick, { silent: true });
+      restoreFamilyCarousel();
     }
     // The build writes wallpapers.js beside wallpapers.json. Loading the
     // catalog as a script works under file:// (where fetch is not available);
     // the fetch path is only a browser-preview fallback.
     var inline = typeof window !== "undefined" ? window.CLEANHOME_WALLPAPERS : null;
-    if (Array.isArray(inline)) {
+    if (Array.isArray(inline) && inline.length) {
       applyCatalog(inline, settle);
       return;
     }
+    if (typeof fetch !== "function") { settle(); return; }
     fetch("wallpapers.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (list) {
       if (!Array.isArray(list) || !list.length) { settle(); return; }
       applyCatalog(list, settle);
@@ -1217,18 +1229,60 @@
   }
 
   function launchStore() {
-    var ids = ["com.samsung.tv.store", "com.samsung.tv.coba.apps", "org.volt.apps"];
+    // The store's own deep-link handler reads Sub_Menu=main. A direct launch
+    // can succeed without foregrounding an existing single-instance store, so
+    // deliver the main app-control first. Direct ids are the last fallback.
+    var coldIds = ["org.volt.apps", "com.samsung.tv.coba.apps", "com.samsung.tv.store"];
+    var runningIds = ["com.samsung.tv.store", "org.volt.apps", "com.samsung.tv.coba.apps"];
     if (!hasTizen()) { toast("Preview: would open the App Store"); return; }
-    function attempt(i) {
+
+    function attempt(ids, i) {
       if (i >= ids.length) { toast("Could not open the App Store"); return; }
       try {
         window.tizen.application.launch(ids[i], function () { /* opened */ },
-          function () { attempt(i + 1); });
+          function () { attempt(ids, i + 1); });
       } catch (e) {
-        attempt(i + 1);
+        attempt(ids, i + 1);
       }
     }
-    attempt(0);
+
+    function direct() {
+      try {
+        if (window.tizen.application.getAppsContext) {
+          window.tizen.application.getAppsContext(function (contexts) {
+            for (var i = 0; i < (contexts || []).length; i++) {
+              var appId = contexts[i] && contexts[i].appId;
+              if (appId === "com.samsung.tv.store" || appId === "org.volt.apps") {
+                attempt(runningIds, 0);
+                return;
+              }
+            }
+            attempt(coldIds, 0);
+          }, function () { attempt(coldIds, 0); });
+          return;
+        }
+      } catch (e) { /* fall through */ }
+      attempt(coldIds, 0);
+    }
+
+    function control(operation, next) {
+      try {
+        if (window.tizen.application.launchAppControl &&
+            window.tizen.ApplicationControl &&
+            window.tizen.ApplicationControlData) {
+          var data = [new window.tizen.ApplicationControlData("Sub_Menu", ["main"])];
+          var appControl = new window.tizen.ApplicationControl(operation, null, null, null, data);
+          window.tizen.application.launchAppControl(appControl, "com.samsung.tv.store",
+            function () { /* store handled the main control */ }, next);
+          return;
+        }
+      } catch (e) { /* try the next shape */ }
+      next();
+    }
+
+    control("http://tizen.org/appcontrol/operation/view", function () {
+      control("http://tizen.org/appcontrol/operation/default", direct);
+    });
   }
 
   function toggleHome(app) {
@@ -1585,6 +1639,10 @@
     clearTimeout(state.holdTimer);
     state.holdTimer = null;
     endOk();
+    if (state.loading) {
+      event.preventDefault();
+      return;
+    }
     if (state.modalAction) {
       var action = state.modalAction;
       state.modalAction = null;
@@ -1662,7 +1720,10 @@
    * from a name prefix: YouTube TV, YouTube Kids and the Cobalt shells are
    * different apps. */
   var DUPLICATE_IDS = {
-    "com.samsung.tv.cobalt-yt": "9Ur5IzDKqV.TizenYouTube"
+    "com.samsung.tv.cobalt-yt": "9Ur5IzDKqV.TizenYouTube",
+    // The TV also reports this Samsung Cobalt wrapper as "YoutubeTV"; it opens
+    // the same YouTube TV service as the real PvWgqxV3Xa package.
+    "com.samsung.tv.cobalt-yttv": "PvWgqxV3Xa.YouTubeTV"
   };
 
   /* Streaming brands that must survive a dotted-id filter. Other store apps
@@ -1885,7 +1946,14 @@
         state.fetching = false;
         state.loading = false;
         var apps = prepareApps(list || []);
-        writeAppsCache(apps);
+        // A transient empty response must not wipe a usable on-screen list or
+        // overwrite its cache. A genuinely empty first boot still shows the
+        // empty state and can be retried.
+        if (!apps.length && state.apps.length) {
+          toast("TV returned an empty app list; keeping cached apps");
+          return;
+        }
+        if (apps.length) writeAppsCache(apps);
         adopt(apps);
       }, function (err) {
         fail(err && err.message ? err.message : "unknown error");

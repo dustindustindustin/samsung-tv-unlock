@@ -7,6 +7,14 @@ vconf, or any system database. The stock Samsung interface stays in place.
 Do **not** run anything under [`experimental/`](../experimental/README.md) on a
 household TV.
 
+> **Standalone run 2026-12-05 — PASS.** The owner completed the on-device
+> checklist on v0.8.1, including HDMI/source switching, system app IDs, and
+> resume. v0.8.2 fixed the duplicate YouTube TV wrapper (confirmed). v0.8.6
+> fixed App Store reopening after close (confirmed); v0.8.7 removes the
+> temporary launch trail without changing behavior. The app remains installed;
+> uninstall was not performed, so keep that step for the final rollback check
+> after the Home gate.
+
 ## 1. Prerequisites
 
 - TV model and firmware recorded from **Settings → Support → About This TV**.
@@ -36,7 +44,7 @@ Expected:
 Record the hash here:
 
 ```
-sha256: 34d97f68b94e8f9568189599d7a5c865c21079c7cb3699b4f590f95c1ef95bb1
+sha256: 458d4576db7b62af5f67475fd48910036105ddd466ea593b2217dc6f97857c02
 commit:
 ```
 
@@ -49,10 +57,53 @@ powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Profile cleanh
 ```
 
 Expected: `sdb connect` succeeds, `tizen install` reports success, and Clean
-Home launches once.
+Home launches once. On this Tizen 6.1 CLI, `tizen run -p` can throw a
+`NullPointerException` after a clean install; the script falls back to
+`sdb shell 0 was_execute tvunlock02.Launcher`. If both launch paths fail, the
+install still succeeded — open Clean Home from the TV's Apps list.
 
 If the TV rejects the install, stop. Capture the exact Tizen error. Do not
 change the TV's system state to work around it.
+
+### Install run log
+
+- **2026-12-05** — `build/CleanHome.wgt` v0.8.1
+  (`3d071c3a…1d2d64`) installed successfully on
+  `QN85Q70AAFXZA` via `tizen install -n`. The installed row reports
+  `app_tizen_id=tvunlock02.Launcher`, `app_package_name=tvunlock02`,
+  `app_version=0.8.1`. `tizen run -p tvunlock02` failed with the CLI
+  `NullPointerException`; `sdb shell 0 was_execute tvunlock02.Launcher`
+  reported `launched`, and `vd_applist` then showed `use_count=1`.
+  The owner then completed the standalone checklist: all app behaviors passed,
+  including HDMI/source switching, system app IDs, and resume. The app was not
+  uninstalled.
+- **2026-12-05** — v0.8.2 (`bcdba0c0…c422`) installed and launched to fix the
+  duplicate YouTube TV entries. The TV's raw `getAppsInfo` list reports both
+  `PvWgqxV3Xa.YouTubeTV` ("YouTube TV") and the Samsung Cobalt wrapper
+  `com.samsung.tv.cobalt-yttv` ("YoutubeTV"). v0.8.2 dedupes the wrapper against
+  the real package. Owner confirmed one tile remains.
+- **2026-12-05** — v0.8.3 (`fc810f17…8709`) installed and launched. Cold App
+  Store launch now tries `org.volt.apps` first; `com.samsung.tv.coba.apps` and
+  `com.samsung.tv.store` are fallbacks. The previous order used
+  `com.samsung.tv.store`, which could succeed without painting unless the store
+  was already running. Owner reported the first launch worked but reopening
+  after closing still failed.
+- **2026-12-05** — v0.8.4 (`b3545f5e…b990`) installed and launched. The store
+  utility now sends the main app-control
+  (`http://tizen.org/appcontrol/operation/default`) to `com.samsung.tv.store`
+  before direct launching. This is the documented way to foreground the
+  multi-entry store package; direct launches remain fallbacks. Reopen test
+  pending.
+- **2026-12-05** — v0.8.5 (`f8645e4b…7188`) installed and launched. App Store
+  launch checked `getAppsContext` and chose between resume/cold direct paths.
+  Owner reported reopening after close still failed.
+- **2026-12-05** — v0.8.6 (`13620bb2…a5a2`) installed and launched. The store's
+  own binary confirms it reads `Sub_Menu=main`; the launcher now sends the main
+  app-control (`view`, then `default`) before the state-aware direct fallback.
+  Owner confirmed reopening after close works.
+- **2026-12-05** — v0.8.7 (`458d4576…7c02`) installed and launched. Removed the
+  temporary `cleanhome.store.debug` trail; the App Store launch logic is
+  unchanged from the confirmed v0.8.6 behavior.
 
 ## 4. What to verify
 
@@ -87,9 +138,15 @@ change the TV's system state to work around it.
       clear toast. Record which path the TV uses.
 - [ ] TV, Ambient, Wi-Fi, TV settings, Samsung Home, and App Store either open
       or show a clear, non-blocking error. Record every system app ID that
-      does not resolve.
+      does not resolve. App Store must open from a cold state, not only when it
+      is already running.
 - [ ] After a build with `-FamilyDir`, family photos appear in the wallpaper
-      picker and the carousel can be enabled.
+      picker and the carousel can be enabled. A relaunch restores the selected
+      family photo and the carousel advances after 45 seconds; choosing Off or a
+      non-family wallpaper stops it and it stays stopped.
+- [ ] If the TV ever returns an empty app list during **Refresh**, the current
+      dock and All apps list remain with a “keeping cached apps” toast instead
+      of blanking the launcher.
 - [ ] Holding OK on a dock tile enters reorder; repeats do not lock it; a fresh
       OK locks; Back cancels (including while OK is held) and the original
       order remains after relaunch.
@@ -101,6 +158,8 @@ change the TV's system state to work around it.
 ### All apps / grid
 
 - [ ] Open All apps with the real 36+ app set.
+- [ ] **YouTube TV** appears exactly once; the Samsung “YoutubeTV” Cobalt
+      wrapper does not get its own tile.
 - [ ] The “All apps” header is visible; the Home caption is not painted under
       the grid.
 - [ ] Left/Right stop at the row edges instead of jumping to the previous or
@@ -161,10 +220,11 @@ Tier-2 change with its own backup and recovery gate. Read
 [`RECOVERY.md`](RECOVERY.md) first, and print
 [`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before touching the TV.
 
-Already completed for this TV (2026-12-03): read-only capture, `GO` preflight,
-two verified recovery bundles, and a dry-run candidate. The write path is still
-unproven; the sdb shell is allowlisted, so the AU8000 `appinstall` transport is
-unavailable.
+Already completed for this TV: stock read-only capture and `GO` preflight
+(2026-12-03); post-install capture `q70a-post-install-2026-12-05` with `verify`
+clean and `preflight` `GO` (2026-12-05); two verified bundles for each snapshot
+(PC + USB); and a dry-run candidate. The write path is still unproven; the sdb
+shell is allowlisted, so the AU8000 `appinstall` transport is unavailable.
 
 ### Read-only probe
 

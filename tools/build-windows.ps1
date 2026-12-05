@@ -146,9 +146,19 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "sdb connect failed." }
         & $Tizen install -n $Safe
         if ($LASTEXITCODE -ne 0) { throw "tizen install failed." }
-        # tizen run -p takes the package id, not the application id.
+        # tizen run -p takes the package id, not the application id. On this
+        # Tizen 6.1 CLI the run command can throw a NullPointerException even
+        # after a clean install, so fall back to the TV's fixed was_execute
+        # command. The fallback uses the application id.
         & $Tizen run -p "tvunlock02"
-        if ($LASTEXITCODE -ne 0) { throw "tizen run failed." }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "tizen run failed; trying sdb shell 0 was_execute."
+            $launchOutput = (& $Sdb shell 0 was_execute "tvunlock02.Launcher" 2>&1 | Out-String)
+            if ($launchOutput.Trim()) { Write-Host $launchOutput.Trim() }
+            if ($launchOutput -notmatch "launched|launch app") {
+                throw "tizen run failed and the sdb fallback did not launch the app. Install succeeded; open Clean Home from the TV's Apps list."
+            }
+        }
     } else {
         Write-Host "Build complete. Nothing was sent to the TV."
         Write-Host "Install explicitly with: $($MyInvocation.MyCommand.Name) -Profile $Profile -Install -TvIp <TV-IP>"
