@@ -122,6 +122,50 @@ def select_home_rule(report: dict) -> dict | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def check_provenance(report: dict, *, require_verified: bool = False) -> dict | None:
+    """Validate how a baseline was produced.
+
+    A verified baseline comes from a checksummed probe snapshot. Missing
+    provenance is tolerated for older captures unless the caller requires it.
+    """
+    provenance = report.get("provenance")
+    if provenance is None:
+        if require_verified:
+            raise GuardError(
+                "baseline has no provenance; rebuild it with "
+                "`home baseline --snapshot <dir>`"
+            )
+        return None
+    if not isinstance(provenance, dict):
+        raise GuardError("baseline provenance must be an object")
+    source = provenance.get("source")
+    if not isinstance(source, str) or source not in {
+        "probe",
+        "snapshot",
+        "manual",
+        "unverified",
+    }:
+        raise GuardError(f"unknown baseline provenance source {source!r}")
+    verified = provenance.get("verified")
+    if not isinstance(verified, bool):
+        raise GuardError("baseline provenance.verified must be true or false")
+    for key in ("database_sha256", "manifest_sha256", "schema_hash"):
+        value = provenance.get(key)
+        if value and (
+            not isinstance(value, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", value)
+        ):
+            raise GuardError(
+                f"baseline provenance.{key} must be a 64-character hex digest"
+            )
+    if require_verified and not verified:
+        raise GuardError(
+            "baseline was not built from a verified snapshot; rebuild it with "
+            "`home baseline --snapshot <dir>`"
+        )
+    return provenance
+
+
 def check_baseline(report: dict) -> HomeRule:
     """Validate a captured baseline and return its stock Home rule."""
     if not isinstance(report, dict):
@@ -133,6 +177,7 @@ def check_baseline(report: dict) -> HomeRule:
     check_device(
         DeviceFacts(str(report["model"]), str(report["firmware"])), strict=True
     )
+    check_provenance(report)
     if not isinstance(report["schema_hash"], str) or not re.fullmatch(
         r"[0-9a-f]{64}", report["schema_hash"]
     ):

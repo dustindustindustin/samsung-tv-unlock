@@ -305,13 +305,31 @@ copy B on a different device. A backup you have not restored is a hypothesis.
 ## 8. Candidate database (H1, offline)
 
 ```powershell
+python -m home baseline `
+  --snapshot snapshots\q70a-post-install-2026-12-05 `
+  --out build\home\baseline.json
+
 python -m home transform `
-  --source snapshots\q70a-first\db\app-context.db `
+  --source snapshots\q70a-post-install-2026-12-05\db\app-context.db `
   --output build\home\app-context-candidate.db `
-  --baseline snapshots\q70a-first\baseline.json `
+  --baseline build\home\baseline.json `
   --diff-out build\home\diff.json `
   --dry-run
 ```
+
+The baseline is bound to the capture: `home baseline --snapshot` verifies the
+snapshot's checksums, rebuilds the report from the captured database, and
+records `provenance` (database and manifest SHA-256). It does not accept
+operator `--model`/`--firmware` flags in that mode. The transformer refuses a
+baseline with no verified provenance unless
+`--allow-unverified-baseline` is passed explicitly; `home baseline --db ...`
+likewise requires `--allow-unverified`. Preflight additionally checks that the
+baseline's model, firmware, schema hash, and `key_filter`/`managed_app` rows
+match the captured database.
+
+The older `snapshots/q70a-post-install-2026-12-05/baseline.json` predates the
+provenance field, so preflight warns about it (the snapshot still reports GO).
+Rebuild a verified baseline with the command above before the H3 apply.
 
 The transformer:
 
@@ -401,8 +419,9 @@ caveat, and the recovery runbook up front.
 
 ```text
 python -m home probe        --ip <TV-IP> --out <dir> [--firmware <string>]
-python -m home baseline     --db <db> --out <json> --model <model> --firmware <string>
-python -m home transform    --source <db> --output <db> --baseline <json> [--dry-run]
+python -m home baseline     --snapshot <dir> --out <json>
+python -m home baseline     --db <db> --out <json> --model <model> --firmware <string> --allow-unverified
+python -m home transform    --source <db> --output <db> --baseline <json> [--dry-run] [--allow-unverified-baseline]
 python -m home verify       --snapshot <dir>
 python -m home preflight    --snapshot <dir> [--json-out <json>]
 python -m home backup       --snapshot <dir> --out <dir> [--note <text>]

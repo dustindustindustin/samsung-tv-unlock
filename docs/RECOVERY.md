@@ -40,6 +40,8 @@ verified baseline and a restore path that has actually been tested.
    - `db/app-context.db` and any `-journal`/`-wal`/`-shm`;
    - `baseline.json` with exactly one **unconditional** `XF86Home` rule
      (conditional long-press rules are expected and reported separately);
+     rebuild it with `home baseline --snapshot <dir>` so it carries verified
+     provenance (preflight warns when the field is missing);
    - non-empty `home_appid`, `booting_appid_backup`, and `first_screen/type`,
      or `vconf_status: unavailable` if the firmware closes the shell channel;
    - the exact model and firmware.

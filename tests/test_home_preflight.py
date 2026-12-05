@@ -1,4 +1,5 @@
 """Tests for the host-side preflight report. No TV required."""
+import hashlib
 import json
 import sqlite3
 import tempfile
@@ -13,6 +14,31 @@ def collect(root: Path, database: Path, **adapter_kwargs) -> Path:
     snapshot = root / "snapshot"
     probe.collect(FakeAdapter(database, **adapter_kwargs), snapshot)
     return snapshot
+
+
+def rewrite_with_valid_hashes(snapshot: Path, relative: str, data: bytes) -> None:
+    """Replace a snapshot file and make its checksums self-consistent.
+
+    This simulates a tampered capture that still passes the hash gate, so tests
+    can exercise the semantic baseline bindings behind it.
+    """
+    (snapshot / relative).write_bytes(data)
+    manifest_path = snapshot / "MANIFEST.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"][relative] = {
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "size": len(data),
+    }
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    lines = []
+    for name in manifest["files"]:
+        payload = (snapshot / name).read_bytes()
+        lines.append(f"{hashlib.sha256(payload).hexdigest()}  {name}")
+    manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    lines.append(f"{manifest_hash}  MANIFEST.json")
+    (snapshot / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 class PreflightTests(unittest.TestCase):
@@ -33,6 +59,77 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(report.cold_boot["startup_appid_present"])
         self.assertIsNone(report.cold_boot["startup_appid"])
         self.assertEqual(report.home_rule["key"], "XF86Home")
+
+    def test_baseline_model_mismatch_is_a_blocker(self):
+        snapshot = collect(self.root, self.database)
+        baseline = json.loads(
+            (snapshot / "baseline.json").read_text(encoding="utf-8")
+        )
+        baseline["model"] = "UA65AU8000UXKE"
+        rewrite_with_valid_hashes(
+            snapshot,
+            "baseline.json",
+            (json.dumps(baseline, indent=2) + "\n").encode("utf-8"),
+        )
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(
+            any("baseline model differs" in item for item in report.blockers)
+        )
+
+    def test_baseline_rows_mismatch_is_a_blocker(self):
+        snapshot = collect(self.root, self.database)
+        baseline = json.loads(
+            (snapshot / "baseline.json").read_text(encoding="utf-8")
+        )
+        baseline["key_filter"][0]["args"] = "entry_point:elsewhere"
+        rewrite_with_valid_hashes(
+            snapshot,
+            "baseline.json",
+            (json.dumps(baseline, indent=2) + "\n").encode("utf-8"),
+        )
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(
+            any(
+                "baseline key_filter rows differ" in item
+                for item in report.blockers
+            )
+        )
+
+    def test_baseline_provenance_database_mismatch_is_a_blocker(self):
+        snapshot = collect(self.root, self.database)
+        baseline = json.loads(
+            (snapshot / "baseline.json").read_text(encoding="utf-8")
+        )
+        baseline["provenance"]["database_sha256"] = "0" * 64
+        rewrite_with_valid_hashes(
+            snapshot,
+            "baseline.json",
+            (json.dumps(baseline, indent=2) + "\n").encode("utf-8"),
+        )
+        report = preflight.build(snapshot)
+        self.assertFalse(report.allowed)
+        self.assertTrue(
+            any("provenance database hash" in item for item in report.blockers)
+        )
+
+    def test_legacy_baseline_without_provenance_is_a_warning(self):
+        snapshot = collect(self.root, self.database)
+        baseline = json.loads(
+            (snapshot / "baseline.json").read_text(encoding="utf-8")
+        )
+        baseline.pop("provenance")
+        rewrite_with_valid_hashes(
+            snapshot,
+            "baseline.json",
+            (json.dumps(baseline, indent=2) + "\n").encode("utf-8"),
+        )
+        report = preflight.build(snapshot)
+        self.assertTrue(report.allowed, report.blockers)
+        self.assertTrue(
+            any("no provenance" in item for item in report.warnings)
+        )
 
     def test_reports_a_present_cold_boot_key(self):
         snapshot = collect(

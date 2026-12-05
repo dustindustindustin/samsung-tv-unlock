@@ -163,6 +163,48 @@ class BaselineTests(unittest.TestCase):
             guards.check_managed_app(report, APP)
 
 
+class ProvenanceTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.report = make_baseline(make_db(self.root / "app-context.db"))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_accepts_a_verified_report(self):
+        provenance = guards.check_provenance(self.report, require_verified=True)
+        self.assertTrue(provenance["verified"])
+
+    def test_missing_provenance_is_tolerated_unless_required(self):
+        report = copy.deepcopy(self.report)
+        report.pop("provenance")
+        self.assertIsNone(guards.check_provenance(report))
+        with self.assertRaises(guards.GuardError):
+            guards.check_provenance(report, require_verified=True)
+
+    def test_unverified_provenance_is_refused_when_required(self):
+        report = copy.deepcopy(self.report)
+        report["provenance"]["verified"] = False
+        self.assertIsNotNone(guards.check_provenance(report))
+        with self.assertRaises(guards.GuardError):
+            guards.check_provenance(report, require_verified=True)
+
+    def test_rejects_malformed_provenance(self):
+        for provenance in (
+            [],
+            {"source": "elsewhere", "verified": True},
+            {"source": "manual", "verified": "yes"},
+            {"source": "manual", "verified": True, "database_sha256": "abc"},
+        ):
+            report = copy.deepcopy(self.report)
+            report["provenance"] = provenance
+            with self.subTest(provenance=provenance), self.assertRaises(
+                guards.GuardError
+            ):
+                guards.check_provenance(report)
+
+
 class DriftTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

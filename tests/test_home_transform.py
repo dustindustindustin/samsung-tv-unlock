@@ -56,7 +56,10 @@ def make_db(path: Path, *, home_target="package:com.samsung.tv.csfs", home_args=
 
 def make_baseline(database: Path) -> dict:
     facts = guards.DeviceFacts(MODEL, FIRMWARE, duid="TESTDUID")
-    return baseline_mod.baseline_from_db(database, facts)
+    report = baseline_mod.baseline_from_db(database, facts)
+    return baseline_mod.set_provenance(
+        report, source="snapshot", verified=True
+    )
 
 
 class TransformTests(unittest.TestCase):
@@ -204,6 +207,26 @@ class TransformTests(unittest.TestCase):
         with self.assertRaises(transform.TransformError):
             transform.transform(self.source, self.output(), self.baseline,
                                  app_id="tvunlock09.Launcher")
+
+    def test_rejects_an_unverified_baseline_by_default(self):
+        baseline = baseline_mod.baseline_from_db(
+            self.source, guards.DeviceFacts(MODEL, FIRMWARE, duid="TESTDUID")
+        )
+        with self.assertRaises(guards.GuardError):
+            transform.transform(self.source, self.output(), baseline)
+        self.assertFalse(self.output().exists())
+
+    def test_allows_an_unverified_baseline_only_on_request(self):
+        baseline = baseline_mod.baseline_from_db(
+            self.source, guards.DeviceFacts(MODEL, FIRMWARE, duid="TESTDUID")
+        )
+        result = transform.transform(
+            self.source,
+            self.output(),
+            baseline,
+            require_verified_baseline=False,
+        )
+        self.assertTrue(result.applied)
 
     def test_rejects_a_foreign_owner_even_when_already_applied(self):
         connection = sqlite3.connect(self.source)

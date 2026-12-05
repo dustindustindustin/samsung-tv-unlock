@@ -148,6 +148,12 @@ def collect(
             connection.execute("PRAGMA journal_mode").fetchone()[0]
         ).lower()
         report = baseline.build_baseline(connection, facts, app_id=app_id)
+        baseline.set_provenance(
+            report,
+            source="probe",
+            verified=True,
+            database_sha256=sha256(database),
+        )
         schema_dump = {
             table: schema.columns(connection, table)
             for table in schema.table_names(connection)

@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import guards, probe
+from . import guards, probe, schema
 
 REQUIRED_VCONF = probe.REQUIRED_VCONF
 OPTIONAL_VCONF = probe.OPTIONAL_VCONF
@@ -122,6 +122,50 @@ def build(snapshot: Path) -> PreflightReport:
         out.blockers.append("baseline schema hash differs from the captured database")
     if database.get("integrity") != "ok":
         out.blockers.append("captured database did not pass integrity_check")
+
+    for key in ("model", "firmware"):
+        if baseline.get(key) != device.get(key):
+            out.blockers.append(f"baseline {key} differs from the captured device")
+
+    try:
+        provenance = guards.check_provenance(baseline)
+    except guards.GuardError as exc:
+        out.blockers.append(str(exc))
+    else:
+        if provenance is None:
+            out.warnings.append(
+                "baseline has no provenance; rebuild it from this snapshot with "
+                "`home baseline --snapshot` before H3"
+            )
+        else:
+            recorded_db = str(provenance.get("database_sha256") or "")
+            if recorded_db and recorded_db != database.get("sha256"):
+                out.blockers.append(
+                    "baseline provenance database hash differs from the manifest"
+                )
+            recorded_schema = str(provenance.get("schema_hash") or "")
+            if recorded_schema and recorded_schema != schema_hash:
+                out.blockers.append(
+                    "baseline provenance schema hash differs from the manifest"
+                )
+
+    database_path = snapshot / "db" / "app-context.db"
+    try:
+        with schema.open_readonly(database_path) as connection:
+            captured_rows = {
+                table: schema.table_rows(connection, table)
+                for table in ("key_filter", "managed_app")
+            }
+    except Exception as exc:
+        out.blockers.append(
+            f"cannot read the captured database for baseline binding: {exc}"
+        )
+    else:
+        for table in ("key_filter", "managed_app"):
+            if baseline.get(table) != captured_rows[table]:
+                out.blockers.append(
+                    f"baseline {table} rows differ from the captured database"
+                )
 
     sidecars = set(out.database["sidecars"])
     if {"-wal", "-journal"} & sidecars:
