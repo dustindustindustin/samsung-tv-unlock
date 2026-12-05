@@ -6,12 +6,13 @@ what is recoverable, what is not, and the order that keeps the TV usable.
 Print [`EMERGENCY-CARD.md`](EMERGENCY-CARD.md) before the change; it is the
 one-page version for use at the TV.
 
-**Current state (2026-12-03):** a byte-exact stock capture exists at
-`snapshots/q70a-first`, and two hash-checked bundles exist
-(`%USERPROFILE%\Backups\cleanhome\q70a-first-a` and
-`E:\cleanhome-backups\q70a-first-b`). Bundles created before the
-`checksum_version: 2` change still verify against their file list, but they do
-not cover `BACKUP.json` itself; recreate them for the stronger check. The DB SHA-256 is
+**Current state (2026-12-05):** a byte-exact stock capture exists at
+`snapshots/q70a-first`, with a second post-install capture at
+`snapshots/q70a-post-install-2026-12-05` (`verify` clean, `preflight` `GO`).
+Both have two hash-checked bundles: stock and post-install, one on the PC and
+one on USB. Bundles created before the `checksum_version: 2` change still verify
+against their file list, but they do not cover `BACKUP.json` itself; recreate
+them for the stronger check. The DB SHA-256 is
 `5a5fdb1c270243733010da9b209fde1e170b080bb97141d106c67ff0be42ec44`.
 No write to `/opt/dbspace` has been attempted, and the transport that would do it
 is **unproven** — the AU8000 shell-based method is closed on this firmware. Do not
