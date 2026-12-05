@@ -27,11 +27,14 @@ Only rebuild/inspect a `.wgt` when the phase is complete.
 | 5 | Home verification/integrity | H-01…H-09, H-12 | ✅ core; H-05 provenance note remains |
 | 6 | Documentation sync + final gate | DOC-01…DOC-15, TVR-24 | ✅ docs; WGT rebuilt |
 | 7 | Follow-up P2/P3 batch (path safety, wallpapers, icon, focus, poll, installer relocation) | TVR-20, TVR-22, TVR-27, TVR-29, TVR-31, TVR-34, TVR-35, TVR-36 | ✅ |
+| 8 | Next-sprint correctness: family-catalogue sync, reorder persistence, tvwindow input path + status error state, All apps header/no-wrap, fetch/visibility robustness | TVR-08 (host), TVR-18, follow-up bugs | ✅ host-side; HDMI device proof still open |
 
-Deferred deliberately: HDMI/source switching and system app-IDs (TVR-08/18) need
-the `tvwindow` API and a TV, the resume/reload check (TVR-21) needs the device,
-and the Home write path (H-10/H-11) remains gated. These are documented as open
-rather than silently "fixed".
+Deferred deliberately: **device proof** of HDMI/source switching and the
+system app-IDs still needs the TV (TVR-08), the resume/reload check (TVR-21)
+needs the device, and the Home write path (H-10/H-11) remains gated. The
+`tvwindow` host path is implemented and harness-covered; it is not called
+“fixed” until the checklist proves it. These are documented as open rather
+than silently closed.
 
 ## Phase 1 — test foundation
 
@@ -127,6 +130,23 @@ rather than silently "fixed".
 - Installer: `install.py` + `installer/` moved to `experimental/` (Q9); repo
   root resolution fixed; documented as unsupported and non-Windows.
 
+## Phase 8 — next-sprint correctness (2026-12-04)
+
+- Add `tools/wallpaper_catalog.py` and make both catalog writers use it, so
+  family entries reach `wallpapers.json` **and** `wallpapers.js`.
+- Commit dock reorder only on lock; Back/cancel must leave storage untouched.
+- Implement the Q4 input path: `tv.window` privilege, `tvwindow.setSource`,
+  `org.tizen.tv-viewer`, and a Sources-picker fallback. Track
+  connected/disconnected sources and show Unavailable on `VIDEOSOURCE` error.
+- Add the All apps header, hide the Home caption in grid view, and stop
+  left/right wrapping across grid rows. Add a top inset for the focus ring and
+  a label scrim/two-tone ring for full-bleed white tiles.
+- Add fetch watchdog, visibility retry, empty-state utility access, and a
+  clock refresh on resume; remove dead `#glow`/`quick` markup.
+- Extend the harness with O–V and persisted-order assertions in G/H; add
+  Python family-catalogue and tvwindow/privilege tests.
+- Rebuild `build/CleanHome.wgt` and record the new SHA-256.
+
 ## Progress log
 
 - **2026-12-04** — Plan created from the quality review. No code changes yet.
@@ -149,20 +169,30 @@ rather than silently "fixed".
   TVR-31, TVR-34, TVR-35, TVR-36). The harness now covers path safety (L),
   inline-catalog filtering/probing (M), and the Settings-only device poll (N).
   153 tests pass; package rebuilt: `f9d330ef…bce230`. No TV was contacted.
+- **2026-12-04** — Phase 8 next-sprint pass landed (host-side, no TV contact).
+  Fixed the family-catalogue sync bug (both JSON and JS now written); reorder
+  persistence now commits only on lock; implemented the `tvwindow` input path
+  with `tv.window`, viewer launch, and Sources fallback; added explicit
+  VIDEOSOURCE ready/error states; added the All apps header and row-safe
+  left/right; added fetch timeout, visibility retry, empty-state utility
+  access, clock refresh, and dead-markup cleanup. Harness O–V plus persisted
+  order in G/H; Python family-sync and tvwindow/privilege tests. Gate: 162
+  tests, harness A–V green, secret scan and package check clean. Rebuilt
+  `build/CleanHome.wgt` (`34d97f68…f95bb1`, v0.8.0).
 
 ### Final gate
 
 | Check | Result |
 |---|---|
-| `python -m unittest discover -s tests -t .` | 153 tests, OK |
-| `node tests/launcher_behavior_harness.js` | A–N and R all pass |
+| `python -m unittest discover -s tests -t .` | 162 tests, OK |
+| `node tests/launcher_behavior_harness.js` | A–V all pass |
 | `node --check apps/Launcher/main.js` | clean |
 | `python tools/secret-scan.py` | clean |
 | `python -m compileall -q home tools tests experimental` | clean |
 | `tools/test-home.ps1` | all host checks passed |
-| `python tools/check-package.py build/CleanHome.wgt` | clean, `f9d330ef…bce230` |
+| `python tools/check-package.py build/CleanHome.wgt` | clean, `34d97f68…f95bb1` |
 
-Still deferred: HDMI/source switching (TVR-08/18), system app-ID verification,
-a real device test (including resume/reload, TVR-21), the H-05 baseline-provenance
-note, and the Home write path (H-10/H-11). The old `3c5568…d1ed4` WGT must not
-be installed.
+Still deferred: **device proof** of HDMI/source switching (TVR-08), system
+app-ID verification, a real device test (including resume/reload, TVR-21), the
+H-05 baseline-provenance note, and the Home write path (H-10/H-11). The old
+`f9d330ef…bce230` and `3c5568…d1ed4` packages must not be installed.

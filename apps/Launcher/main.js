@@ -17,10 +17,14 @@
   var NETWORK_SETTINGS = "org.tizen.NetworkSetting-Tizen";
   var SOURCE_APP = "com.samsung.tv.coba.source";
   var LIVETV_APP = "com.samsung.tv.coba.livetv";
+  var VIEWER_APP = "org.tizen.tv-viewer";
   var STORE_KEY = "cleanhome.v2";
   var MAX_DOCK = 9;
   var ROW_H = 158;
+  var GRID_PAD_TOP = 14;
   var NETWORK_POLL_MS = 15000;
+  var FETCH_TIMEOUT_MS = 15000;
+  var VIDEO_SOURCE_TIMEOUT_MS = 5000;
 
   var INTERNAL_IDS = [
     "adplatform.ADPlayer", "WykOS4t4F0.cmsWebApp", "25emanual3.emanual",
@@ -93,6 +97,7 @@
     wifiSsid: "",
     wifiStatus: "",
     videoSources: null,
+    videoSourcesState: "idle",
     gridIndex: 0,
     apps: [],
     dock: [],
@@ -120,6 +125,9 @@
     gridPlate: document.getElementById("grid-plate"),
     gridViewport: document.getElementById("grid-viewport"),
     grid: document.getElementById("grid"),
+    gridHead: document.getElementById("grid-head"),
+    gridHeadTitle: document.getElementById("grid-head-title"),
+    gridHeadSub: document.getElementById("grid-head-sub"),
     empty: document.getElementById("empty"),
     emptyText: document.getElementById("empty-text"),
     emptyHint: document.getElementById("empty-hint"),
@@ -474,17 +482,39 @@
     { key: "family-carousel", label: "Family carousel", icon: "icons/theme.svg" },
     { key: "home", label: "Samsung Home", icon: "icons/home.svg" }
   ];
-  function hdmiConnected(port) {
-    for (var i = 0; state.videoSources && i < state.videoSources.length; i++) {
-      var source = state.videoSources[i] || {};
-      if (String(source.type || "").toUpperCase() === "HDMI" &&
-          String(source.number || source.name || "").replace(/\D/g, "") === String(port)) return true;
+  function videoSourceLists() {
+    return state.videoSources || { connected: [], disconnected: [] };
+  }
+  function hdmiEntry(port) {
+    var lists = videoSourceLists();
+    var wanted = String(port);
+    var i;
+    for (i = 0; i < (lists.connected || []).length; i++) {
+      var on = lists.connected[i] || {};
+      if (String(on.type || "").toUpperCase() === "HDMI" &&
+          String(on.number) === wanted) return { source: on, connected: true };
     }
-    return false;
+    for (i = 0; i < (lists.disconnected || []).length; i++) {
+      var off = lists.disconnected[i] || {};
+      if (String(off.type || "").toUpperCase() === "HDMI" &&
+          String(off.number) === wanted) return { source: off, connected: false };
+    }
+    return null;
+  }
+  function hdmiConnected(port) {
+    var entry = hdmiEntry(port);
+    return !!(entry && entry.connected);
+  }
+  function hdmiStatus(port) {
+    if (state.videoSourcesState === "error") return "Unavailable";
+    if (state.videoSourcesState !== "ready") return "Checking…";
+    var entry = hdmiEntry(port);
+    if (!entry) return "Unknown";
+    return entry.connected ? "✓ Connected" : "Not connected";
   }
   function controlConnected(item) {
     if (item.key === "wifi") return state.network === "WIFI" && state.wifiStatus !== "OFF";
-    if (item.key.indexOf("hdmi") === 0 && state.videoSources !== null) return hdmiConnected(item.key.slice(4));
+    if (item.key.indexOf("hdmi") === 0) return hdmiConnected(item.key.slice(4));
     return false;
   }
   function renderControls() {
@@ -505,9 +535,7 @@
       row.appendChild(label);
       var subText = item.sub || "";
       if (item.key.indexOf("hdmi") === 0) {
-        var port = item.key.slice(4);
-        var connected = hdmiConnected(port);
-        subText = state.videoSources === null ? "Checking…" : (connected ? "✓ Connected" : "Not connected");
+        subText = hdmiStatus(item.key.slice(4));
       } else if (item.key === "wifi") {
         subText = state.network === "WIFI" && state.wifiStatus !== "OFF" ? "✓ " + (state.wifiSsid || "Connected") :
           (state.network === "ETHERNET" ? "Ethernet" : "Not connected");
@@ -964,14 +992,68 @@
     } catch (e) { /* older firmware */ }
   }
 
-  function readVideoSources() {
-    if (!(window.tizen && window.tizen.systeminfo)) return;
+  var videoSourceToken = 0;
+  var videoSourceWaiters = [];
+  var videoSourceReading = false;
+  function readVideoSources(done) {
+    if (done) videoSourceWaiters.push(done);
+    if (videoSourceReading) return; // one read at a time
+    videoSourceReading = true;
+    var token = ++videoSourceToken;
+    var settled = false;
+    var timer = null;
+    function finish() {
+      if (settled) return;
+      settled = true;
+      videoSourceReading = false;
+      if (timer) clearTimeout(timer);
+      var waiters = videoSourceWaiters;
+      videoSourceWaiters = [];
+      waiters.forEach(function (fn) { fn(); });
+    }
+    if (!(window.tizen && window.tizen.systeminfo)) {
+      state.videoSources = null;
+      state.videoSourcesState = "error";
+      finish();
+      return;
+    }
+    // Keep the last good status on screen while a background refresh is in
+    // flight; only a first read shows "Checking…".
+    if (!state.videoSources) {
+      state.videoSourcesState = "checking";
+      if (state.controlsOpen) renderControls();
+    }
+    // A TV that never answers must not leave "Checking…" on screen forever.
+    timer = setTimeout(function () {
+      if (token !== videoSourceToken) return;
+      state.videoSources = null;
+      state.videoSourcesState = "error";
+      if (state.controlsOpen) renderControls();
+      finish();
+    }, VIDEO_SOURCE_TIMEOUT_MS);
     try {
       window.tizen.systeminfo.getPropertyValue("VIDEOSOURCE", function (info) {
-        state.videoSources = (info && info.connected) || [];
+        if (settled || token !== videoSourceToken) return;
+        state.videoSources = {
+          connected: (info && info.connected) || [],
+          disconnected: (info && info.disconnected) || []
+        };
+        state.videoSourcesState = "ready";
         if (state.controlsOpen) renderControls();
-      }, function () { state.videoSources = null; });
-    } catch (e) { state.videoSources = null; }
+        finish();
+      }, function () {
+        if (settled || token !== videoSourceToken) return;
+        state.videoSources = null;
+        state.videoSourcesState = "error";
+        if (state.controlsOpen) renderControls();
+        finish();
+      });
+    } catch (e) {
+      state.videoSources = null;
+      state.videoSourcesState = "error";
+      if (state.controlsOpen) renderControls();
+      finish();
+    }
   }
 
   function renderDock() {
@@ -1105,7 +1187,7 @@
     var row = Math.floor(state.gridIndex / state.columns);
     var offset = Math.max(0, (row - 2) * ROW_H);
     var rows = Math.ceil(state.grid.length / state.columns);
-    var contentHeight = rows * ROW_H;
+    var contentHeight = rows * ROW_H + GRID_PAD_TOP;
     var viewport = (el.gridViewport && el.gridViewport.clientHeight) || 720;
     var maxOffset = Math.max(0, contentHeight - viewport);
     offset = Math.min(offset, maxOffset);
@@ -1113,7 +1195,7 @@
   }
 
   // ---------------------------------------------------------------- actions
-  function launch(app) {
+  function launch(app, onError) {
     if (!app) return;
     if (!hasTizen()) {
       toast("Preview: would open " + app.name);
@@ -1125,9 +1207,11 @@
     try {
       window.tizen.application.launch(id, function () { /* opened */ },
         function (err) {
+          if (onError) { onError(err); return; }
           toast("Could not open " + app.name + ": " + (err && err.message ? err.message : "refused"));
         });
     } catch (e) {
+      if (onError) { onError(e); return; }
       toast("Could not open " + app.name);
     }
   }
@@ -1172,8 +1256,22 @@
     paintFocus();
   }
 
-  function switchSource(name) {
-    if (!hasTizen()) { toast("Preview: switch to " + name); return; }
+  function hdmiSourceFor(name) {
+    var port = String(name).replace(/\D/g, "");
+    var lists = videoSourceLists();
+    var all = (lists.connected || []).concat(lists.disconnected || []);
+    for (var i = 0; i < all.length; i++) {
+      var source = all[i] || {};
+      if (String(source.type || "").toUpperCase() === "HDMI" &&
+          String(source.number) === port) return source;
+    }
+    return null;
+  }
+
+  /* Fallback for firmware without tvwindow, or when the source object is not
+   * reported. This opens Samsung's Sources picker rather than pretending a
+   * direct switch succeeded. */
+  function openSources(name) {
     try {
       var data = [
         new window.tizen.ApplicationControlData("source", [name]),
@@ -1182,11 +1280,46 @@
       var control = new window.tizen.ApplicationControl(
         "http://tizen.org/appcontrol/operation/default", null, null, null, data);
       window.tizen.application.launchAppControl(control, SOURCE_APP,
-        function () { toast("Switching to " + name); },
+        function () { toast("Choose " + name + " in Sources"); },
         function () { launch({ id: SOURCE_APP, name: "Sources" }); });
     } catch (e) {
       launch({ id: SOURCE_APP, name: "Sources" });
     }
+  }
+
+  function switchSource(name) {
+    if (!hasTizen()) { toast("Preview: switch to " + name); return; }
+    var tvwindow = window.tizen.tvwindow;
+
+    function attempt() {
+      var source = hdmiSourceFor(name);
+      if (!tvwindow || !tvwindow.setSource || !source) {
+        openSources(name);
+        return;
+      }
+      try {
+        // Tizen's TVWindow API selects the source; Samsung's viewer app then
+        // brings that input to the foreground. Both steps are verified on the
+        // device checklist, with the Sources picker as the safe fallback.
+        tvwindow.setSource(source, function () {
+          launch({ id: VIEWER_APP, name: name }, function () {
+            toast("Selected " + name + "; press Home to check the input");
+          });
+        }, function () {
+          toast("Could not switch to " + name + "; opening Sources");
+          openSources(name);
+        }, "MAIN");
+      } catch (e) {
+        openSources(name);
+      }
+    }
+
+    if (state.videoSourcesState === "ready") {
+      attempt();
+      return;
+    }
+    toast("Checking " + name + "…");
+    readVideoSources(attempt);
   }
 
   function activate() {
@@ -1198,18 +1331,21 @@
       launch(app);
       return;
     }
-    if (!state.apps.length) { refreshApps(); return; }
 
     if (state.zone === "utils") {
       var util = utils[state.utilIndex];
-      if (util.key === "all") { showGrid(false); return; }
+      if (util.key === "all" || util.key === "edit") {
+        if (!state.apps.length) { refreshApps(); return; }
+        showGrid(util.key === "edit");
+        return;
+      }
       if (util.key === "refresh") { refreshApps(); return; }
-      if (util.key === "edit") { showGrid(true); return; }
       if (util.key === "store") { launchStore(); return; }
       if (util.key === "wall") { openWallPicker(); return; }
       if (util.key === "controls") { openControls(); return; }
       return;
     }
+    if (!state.apps.length) { refreshApps(); return; }
     launch(state.dock[state.dockIndex]);
   }
 
@@ -1224,6 +1360,12 @@
     el.dock.hidden = true;
     el.grid.hidden = false;
     el.grid.style.transform = "";
+    if (el.gridHead) {
+      el.gridHead.hidden = false;
+      if (el.gridHeadTitle) el.gridHeadTitle.textContent = editing ? "Edit Home" : "All apps";
+      if (el.gridHeadSub) el.gridHeadSub.textContent = editing ? "OK adds or removes" : "Press OK to open";
+    }
+    el.stage.classList.add("grid-view");
     renderGrid();
     paintFocus();
   }
@@ -1238,6 +1380,8 @@
     el.grid.hidden = true;
     el.dock.hidden = !state.dock.length;
     el.grid.style.transform = "";
+    if (el.gridHead) el.gridHead.hidden = true;
+    el.stage.classList.remove("grid-view");
     paintFocus();
   }
 
@@ -1264,8 +1408,8 @@
       } else {
         return;
       }
-      store.dock = state.dock.map(function (a) { return a.id; });
-      saveStore();
+      // Only commit the order in lockReorder(). Persisting on every move made
+      // Back/cancel leave the moved order in storage for the next launch.
       renderDock();
       paintFocus();
       return;
@@ -1273,8 +1417,9 @@
 
     if (state.view === "grid") {
       var i = state.gridIndex;
-      if (key === 37) i = Math.max(0, i - 1);
-      if (key === 39) i = Math.min(state.grid.length - 1, i + 1);
+      var column = i % state.columns;
+      if (key === 37 && column > 0) i = i - 1;
+      if (key === 39 && column < state.columns - 1 && i + 1 < state.grid.length) i = i + 1;
       if (key === 38 && i < state.columns) { showHome(); return; }
       if (key === 38) i = Math.max(0, i - state.columns);
       if (key === 40) i = Math.min(state.grid.length - 1, i + state.columns);
@@ -1473,9 +1618,13 @@
     } catch (e) {
       el.time.textContent = two(now.getHours()) + ":" + two(now.getMinutes());
     }
-    el.date.textContent = now.toLocaleDateString(undefined, {
-      weekday: "long", day: "numeric", month: "long"
-    });
+    try {
+      el.date.textContent = now.toLocaleDateString(undefined, {
+        weekday: "long", day: "numeric", month: "long"
+      });
+    } catch (e) {
+      el.date.textContent = now.toDateString();
+    }
     if (el.greeting) el.greeting.textContent = greetingFor(now.getHours());
   }
 
@@ -1691,39 +1840,58 @@
     paintFocus();
   }
 
+  var appFetchToken = 0;
   function fetchApps() {
     if (state.fetching) return;
     state.fetching = true;
+    var token = ++appFetchToken;
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled || token !== appFetchToken) return;
+      settled = true;
+      state.fetching = false;
+      state.loading = false;
+      if (state.apps.length) {
+        toast("Could not refresh apps: timed out");
+        return;
+      }
+      el.empty.hidden = false;
+      if (el.emptyHint) el.emptyHint.hidden = false;
+      el.emptyText.textContent = "Could not read the app list: timed out";
+    }, FETCH_TIMEOUT_MS);
+
+    function finish() {
+      settled = true;
+      clearTimeout(timer);
+    }
+    function fail(message) {
+      if (settled || token !== appFetchToken) return;
+      finish();
+      state.fetching = false;
+      state.loading = false;
+      if (state.apps.length) {
+        toast("Could not refresh apps: " + message);
+        return;
+      }
+      el.empty.hidden = false;
+      if (el.emptyHint) el.emptyHint.hidden = false;
+      el.emptyText.textContent = "Could not read the app list: " + message;
+    }
+
     try {
       window.tizen.application.getAppsInfo(function (list) {
+        if (settled || token !== appFetchToken) return;
+        finish();
         state.fetching = false;
         state.loading = false;
         var apps = prepareApps(list || []);
         writeAppsCache(apps);
         adopt(apps);
       }, function (err) {
-        state.fetching = false;
-        state.loading = false;
-        if (state.apps.length) {
-          toast("Could not refresh apps: " +
-            (err && err.message ? err.message : "unknown error"));
-          return;
-        }
-        el.empty.hidden = false;
-        if (el.emptyHint) el.emptyHint.hidden = false;
-        el.emptyText.textContent = "Could not read the app list: " +
-          (err && err.message ? err.message : "unknown error");
+        fail(err && err.message ? err.message : "unknown error");
       });
     } catch (e) {
-      state.fetching = false;
-      state.loading = false;
-      if (state.apps.length) {
-        toast("Could not refresh apps.");
-        return;
-      }
-      el.empty.hidden = false;
-      if (el.emptyHint) el.emptyHint.hidden = false;
-      el.emptyText.textContent = "Could not read the app list.";
+      fail("unknown error");
     }
   }
 
@@ -1756,6 +1924,7 @@
     // app enumeration is slow and can monopolize the UI thread for seconds.
     state.loading = true;
     renderUtils();
+    renderDock();
     el.empty.hidden = false;
     el.emptyText.textContent = "Loading apps…";
     if (el.emptyHint) el.emptyHint.hidden = true;
@@ -1784,9 +1953,17 @@
     // visibilitychange re-check and the explicit Refresh control instead.
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState !== "visible") return;
+      // Timers can be throttled while hidden; refresh the clock immediately.
+      tick();
       if (state.fetching) return;
       var c = readAppsCache();
-      if (c && Date.now() - c.t > VISIBLE_REFRESH_MS) setTimeout(fetchApps, 1500);
+      if (!c) {
+        // A failed cold boot has no cache, so the old visibility policy never
+        // retried. Try once when the viewer comes back.
+        if (!state.apps.length) setTimeout(fetchApps, 1500);
+      } else if (Date.now() - c.t > VISIBLE_REFRESH_MS) {
+        setTimeout(fetchApps, 1500);
+      }
       if (el.wallpaper && el.wallpaper.classList.contains("on")) playWallpaper();
     });
   });

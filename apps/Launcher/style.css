@@ -53,16 +53,8 @@ html, body {
     linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0.05) 42%, rgba(0,0,0,0.62) 100%);
 }
 
-/* Ambient colour of the focused app, felt rather than seen. */
-.glow {
-  position: absolute;
-  left: 50%; bottom: 60px;
-  width: 900px; height: 340px;
-  transform: translateX(-50%);
-  pointer-events: none;
-  opacity: 0.9;
-  background: radial-gradient(ellipse at 50% 100%, rgba(90, 124, 255, 0.14), transparent 66%);
-}
+/* Ambient colour of the focused app would live here. The shipped focus model
+ * uses the plate only; no static glow is painted. */
 
 /* ---- clock ---- */
 .clock { position: absolute; left: 96px; top: 64px; }
@@ -212,6 +204,8 @@ html, body {
 .tile.focus {
   transform: translateZ(0) translateY(-8px) scale(1.04);
   z-index: 2;
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.95), 0 0 0 6px rgba(0,0,0,0.55),
+              0 18px 36px rgba(0,0,0,0.5);
 }
 .tile.focus .name { opacity: 1; }
 .tile.focus .name { opacity: 1; transform: translateY(0); }
@@ -237,8 +231,29 @@ html, body {
 .dock .plate { width: 160px; height: 160px; }
 
 /* ---- grid ---- */
+/* All apps has its own one-line header; the shelf caption belongs to Home. */
+.stage.grid-view .shelf { display: none; }
+.grid-head {
+  position: absolute;
+  left: 96px; top: 204px;
+  display: flex; align-items: baseline;
+  z-index: 3;
+  pointer-events: none;
+}
+.grid-head-title {
+  font-size: 20px; line-height: 28px; font-weight: 500;
+  letter-spacing: 0.26em; text-transform: uppercase;
+  color: rgba(243,245,248,0.55);
+}
+.grid-head-sub {
+  margin-left: 22px;
+  font-size: 20px; line-height: 28px;
+  color: rgba(243,245,248,0.42);
+}
+.grid-head[hidden] { display: none; }
+
 /* The clipping viewport owns the fixed position; the inner grid is the only
- * element that moves, so scrolled rows never paint over the clock/shelf. */
+ * element that moves, so scrolled rows never paint over the clock/header. */
 .grid-viewport {
   position: absolute;
   left: 96px; top: 240px;
@@ -251,6 +266,7 @@ html, body {
   left: 0; top: 0;
   will-change: transform;
   width: 1728px; min-height: 0;
+  padding-top: 14px;
   display: grid;
   grid-template-columns: repeat(5, 190px);
   grid-column-gap: 18px;
@@ -261,12 +277,18 @@ html, body {
 .grid .tile { margin-right: 0; background: #232327; }
 .grid .tile.focus {
   background: #2e2e34;
-  box-shadow: 0 0 0 4px #ffffff, 0 12px 28px rgba(0,0,0,0.55);
+  box-shadow: 0 0 0 4px #ffffff, 0 0 0 7px rgba(0,0,0,0.55),
+              0 12px 28px rgba(0,0,0,0.55);
 }
 .grid .tile .name {
   opacity: 1; transform: none;
-  font-size: 22px; bottom: 10px;
-  color: rgba(243,245,248,0.88);
+  left: 0; right: 0; bottom: 0;
+  padding: 26px 8px 10px;
+  border-radius: 0 0 18px 18px;
+  font-size: 22px;
+  color: rgba(243,245,248,0.95);
+  background: linear-gradient(to top, rgba(0,0,0,0.82), rgba(0,0,0,0));
+  text-shadow: 0 1px 2px rgba(0,0,0,0.95);
 }
 .grid .tile.focus .name { color: #f3f5f8; }
 
@@ -302,8 +324,8 @@ html, body {
 #wallpaper.on { opacity: 1; }
 #wallpaper-dim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 2; opacity: 0; transition: opacity 500ms linear; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0.05) 42%, rgba(0,0,0,0.62) 100%); }
 #wallpaper-dim.on { opacity: 1; }
-#stage > .glow, #stage > .clock, #stage > .utils, #stage > .shelf, #stage > .dock,
-#stage > .grid-viewport, #stage > .empty, #stage > .toast { z-index: 3; }
+#stage > .clock, #stage > .utils, #stage > .shelf, #stage > .dock,
+#stage > .grid-head, #stage > .grid-viewport, #stage > .empty, #stage > .toast { z-index: 3; }
 
 /* ---- wallpaper bottom sheet ---- */
 .wallpicker {

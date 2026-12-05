@@ -73,6 +73,13 @@ class LauncherOfflineTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("media keys", readme)
 
+    def test_hdmi_uses_tvwindow_and_manifest_privilege(self):
+        source = (LAUNCHER / "main.js").read_text(encoding="utf-8")
+        manifest = (LAUNCHER / "config.xml").read_text(encoding="utf-8")
+        self.assertIn("tvwindow.setSource", source)
+        self.assertIn("org.tizen.tv-viewer", source)
+        self.assertIn("http://tizen.org/privilege/tv.window", manifest)
+
     def test_icon_paths_are_local(self):
         source = (LAUNCHER / "main.js").read_text(encoding="utf-8")
         self.assertIn("function safeIconPath(", source)

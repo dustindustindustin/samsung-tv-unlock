@@ -10,7 +10,7 @@ updated as each phase lands; the progress log at the bottom is append-only.
 | Item | Value |
 |---|---|
 | Source baseline commit | `8b260c8` (clean tree); report added in `7b762cb` |
-| WGT SHA-256 | `f9d330efb16d28fc6eae93cab685a01453e51317199b36f6a9ff526352bce230` — rebuilt 2026-12-04 after the follow-up fixes; old `3c5568…d1ed4` must not be installed. Device test still gated. |
+| WGT SHA-256 | `34d97f68b94e8f9568189599d7a5c865c21079c7cb3699b4f590f95c1ef95bb1` — rebuilt 2026-12-04 after the follow-up sprint (v0.8.0); earlier `f9d330ef…bce230` and `3c5568…d1ed4` must not be installed. Device test still gated. |
 | Filter audit baseline | 43 raw → 42 isConsumer → 37 isCurated → 36 visible (report Appendix A) |
 | Tests at baseline | `python -m unittest discover -s tests -t .` — 107 pass, all static |
 
@@ -43,7 +43,7 @@ python tools/check-package.py build/CleanHome.wgt
 | 3 | App filters — explicit KEEP/DUPLICATE maps; no generic name-prefix dedupe; curation policy + e-Manual ID fix | TVR-03, TVR-17, TVR-30 | ✅ fixed & verified |
 | 4 | Grid viewport — clipped scroll region, clamped offsets, no overlap with clock/shelf/utilities; focus-state resets | TVR-04, TVR-15 | ✅ fixed & verified |
 | 5 | Deploy commands — package ID for `tizen run`, exit-code checks, installer/platform story | TVR-05, TVR-27, TVR-28 | ✅ run ID fixed; installer relocated; platform limit documented |
-| 6 | Keys & TV integrations — register or remove color/media-key claims; HDMI scope decision; system app IDs | TVR-06, TVR-08, TVR-18 | 🔧 keys fixed; HDMI/system IDs still open |
+| 6 | Keys & TV integrations — register or remove color/media-key claims; HDMI scope decision; system app IDs | TVR-06, TVR-08, TVR-18 | 🔧 keys fixed; HDMI host path landed (`tvwindow` + privilege + Sources fallback + error state); device proof/system IDs still open |
 | 7 | Family-photo privacy — explicit opt-in on every path; `.gitignore` extension | TVR-10 | ✅ fixed & verified |
 | 8 | Polish — clock locale, empty-state OK, toast position, cache validation, wallpaper robustness, WGT hygiene, focus cue, background work, asset details; dead-code sweep (TVR-33) at the end | TVR-12, TVR-13, TVR-14, TVR-19, TVR-20, TVR-21, TVR-22, TVR-29, TVR-31, TVR-33, TVR-34, TVR-35, TVR-36 | ✅ lifecycle/focus/clock/toasts/wallpaper/background/asset work landed; resume is a device check |
 | 9 | Tests & package checks — headless behavior harness with Tizen mock, filter audit over the real snapshot, grid geometry, zero-byte/SVG/XML/icon checks in `check-package.py`, `node --check` in `test-home.ps1` | TVR-23 | ✅ harness + package checks landed |
@@ -62,7 +62,7 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified 
 | TVR-05 | P1 | Deploy scripts pass app ID to `tizen run -p` (needs package ID) | 5 | ✅ package ID `tvunlock02` + exit-code checks; tooling test |
 | TVR-06 | P1 | Color-key / media-key claims not backed by key registration | 6 | ✅ color keys registered; README media-key claim removed |
 | TVR-07 | P1 | App-list auto-refresh hook does not exist on Tizen 6.0 TV | 2 | ✅ dead hook removed; 5-min visibility re-check; TTL documented in README |
-| TVR-08 | P1 | HDMI/source switching unproven and likely unreliable | 6 | ⬜ |
+| TVR-08 | P1 | HDMI/source switching unproven and likely unreliable | 6 | 🔧 host path implemented: `tizen.tvwindow.setSource` + `tv.window` privilege + viewer launch + Sources fallback; **device verification required** |
 | TVR-09 | P1 | First-run `getAppsInfo()` freeze arrives 120 ms after first paint | 2 | ✅ "Loading apps…" state; double-rAF + 400 ms idle before first fetch |
 | TVR-10 | P1 | Unix deploy and installer auto-import private family photos | 7 | ✅ opt-in-only family import; all wallpaper media ignored |
 | TVR-11 | P1 | Shelf labels stale after an app-list refresh | 2 | ✅ `showTitle` key now includes the label set (signature) |
@@ -72,7 +72,7 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified 
 | TVR-15 | P2 | Stale focus plate / chip / index state across render paths | 4 | ✅ index clamp, chip reset, plate re-measure; refresh scenario E/K |
 | TVR-16 | P2 | `defaultDock()` fills alphabetically, not the design's list | 2 | ✅ Q1 preferred list then alphabetical curated fill, cap 9 |
 | TVR-17 | P2 | "All apps" is curated, no show-all escape hatch, dead toggle code | 3 | ✅ explicit curated maps; dead toggle removed; README documents curation |
-| TVR-18 | P2 | HDMI status stuck on "Checking…" after a VIDEOSOURCE error | 6 | ⬜ |
+| TVR-18 | P2 | HDMI status stuck on "Checking…" after a VIDEOSOURCE error | 6 | ✅ fixed & verified (explicit ready/error state; harness O/P) |
 | TVR-19 | P2 | Corrupt cached app list throws during boot | 8 | ✅ cache timestamp/entry validation |
 | TVR-20 | P2 | Wallpaper catalog `fetch()` under file:// unverified; no video poster | 8 | ✅ inline `wallpapers.js` (no file:// fetch), video poster, real media probing |
 | TVR-21 | P2 | Resume behavior with `background-support="disable"` unverified | 8 | ⬜ (device test) |
@@ -80,7 +80,7 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified 
 | TVR-23 | P2 | Tests are static only; `check-package.py` misses SVG/zero-byte/XML/icon checks | 9 | ✅ behavior harness A–R, package check, node --check |
 | TVR-24 | P2 | Docs describe unimplemented or untrue behavior | 10 | ✅ README/DEVICE-TEST/LAUNCHER-DESIGN/HARDENING synced |
 | TVR-25 | P2 | Brand marks + Outfit font need redistribution review | 10 | ✅ NOTICE.md; owner Q8 approval recorded |
-| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ✅ rebuilt WGT `f9d330ef…bce230` |
+| TVR-26 | P2 | Current WGT predates fixes; new SHA-256 + DUID check required | 10 | ✅ rebuilt WGT `34d97f68…f95bb1` (v0.8.0) |
 | TVR-27 | P3 | `install.py` not Windows-ready (paths, bash) | 5 | ✅ moved to `experimental/`; unsupported + non-Windows documented; tests enforce location |
 | TVR-28 | P3 | `deploy-launcher.sh` defaults to a PROFILE that may not exist | 5 | ✅ direct deploy now requires PROFILE |
 | TVR-29 | P3 | `safeIconPath`/`safeLocalAsset` allow absolute paths and `..` | 8 | ✅ traversal rejected; absolute only under known Tizen app roots |
@@ -99,7 +99,7 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified 
 | Q1 | Default dock list + fill policy for a fresh install | Phase 2 | ✅ Design-doc list first — Netflix, Prime Video, YouTube, Plex, Gallery, Spotify in that order, skipping any not installed — then auto-fill remaining slots with top consumer apps alphabetically |
 | Q2 | All-apps: show every consumer app, or stay curated (and what is the rule)? | Phase 3 | ✅ Stay curated with explicit maps: `KEEP_IDS` adds Apple TV + Browser; `DUPLICATE_IDS` keeps YouTube TV deduped against YouTube; no generic name-prefix dedupe |
 | Q3 | Keep color-key shortcuts / add media keys, or remove both claims? | Phase 6 | ✅ Remove both claims from the README (no registration backs them) |
-| Q4 | HDMI/source switching in scope? (`tvwindow` + privilege) or demote/remove? | Phase 6 | ✅ In scope now: implement with `tvwindow` API + required privilege in config.xml |
+| Q4 | HDMI/source switching in scope? (`tvwindow` + privilege) or demote/remove? | Phase 6 | ✅ In scope: `tvwindow.setSource` + `tv.window` privilege implemented host-side, with Samsung TV viewer launch and stock Sources fallback; device proof remains |
 | Q5 | Family photos: confirm opt-in-only on every platform; drop default path? | Phase 7 | ✅ Opt-in only on every platform; drop the default folder scan entirely |
 | Q6 | Clock: 24-hour only, or follow TV locale (12/24h)? | Phase 8 | ✅ Follow the TV's locale via `Intl.DateTimeFormat` |
 | Q7 | Accept launcher reload on resume (`background-support="disable"`)? | Phase 8 / device test | ✅ Acceptable for this release; verify focus/cold-start in the Phase 10 device checklist |
@@ -198,3 +198,37 @@ Status legend: ⬜ not started · 🔧 in progress · ✅ fixed & host-verified 
   `build/CleanHome.wgt` (`f9d330ef…bce230`, package check clean). Still NO-GO
   for the first TV test: HDMI/system IDs, resume, and the device checklist
   remain open.
+
+- **2026-12-04** — Next-sprint pass (host-side, no TV contact). Launcher:
+  - Family photos: `prepare-family-wallpapers.py` now writes **both**
+    `wallpapers.json` and `wallpapers.js` via the shared
+    `tools/wallpaper_catalog.py`; previously family entries were appended only
+    to the JSON and never reached the launcher under `file://`.
+  - Reorder: moving a tile no longer calls `saveStore()` on every step; only
+    `lockReorder()` commits. Back/cancel (and a mid-reorder reload) can no
+    longer leave the moved order persisted.
+  - Inputs: `config.xml` adds `http://tizen.org/privilege/tv.window`;
+    `switchSource()` uses `tizen.tvwindow.setSource` with the source object
+    from `VIDEOSOURCE`, launches `org.tizen.tv-viewer`, and falls back to the
+    stock Sources picker. `readVideoSources()` now keeps
+    connected/disconnected lists plus an explicit idle/checking/ready/error
+    state with a timeout; HDMI rows show Connected, Not connected, Unknown, or
+    Unavailable instead of a permanent “Checking…”.
+  - All apps: dedicated “All apps / Edit Home” header, Home caption hidden in
+    grid view, Left/Right no longer wrap across rows, a 14 px top inset so the
+    focused row's lift/ring is not clipped, and a label scrim plus a two-tone
+    focus ring for full-bleed white tiles.
+  - Robustness: fetch watchdog (15 s) with retryable error, visibility retry
+    when no cache exists, clock refresh on resume, and Settings/Wallpaper/
+    Store remain reachable when the app list is empty.
+  - Housekeeping: removed dead `#glow` markup and the unreachable
+    `data-k="quick"` stack.
+  - Harness adds O (VIDEOSOURCE error), P (connected/disconnected + tvwindow
+    switch), Q (setSource failure → Sources), S (empty-list utilities),
+    T (visibility retry), U (fetch timeout), and V (row-safe grid + header);
+    G/H now assert persisted reorder order.
+  - Python adds family-catalogue sync and `tvwindow`/privilege checks.
+  - Gate: **162 tests pass**, harness A–V green, `node --check` clean, secret
+    scan clean, package check clean. Rebuilt `build/CleanHome.wgt`
+    (`34d97f68…f95bb1`, v0.8.0). Still NO-GO until the device checklist proves
+    HDMI switching, system app IDs, and resume.

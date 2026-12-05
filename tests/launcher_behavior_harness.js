@@ -9,7 +9,7 @@
  *
  * Run:  node tests/launcher_behavior_harness.js
  * Prints exactly one line of JSON to stdout:
- *   { ok, scenarios: { A|B|C|D|E: { ok, failures } } }
+ *   { ok, scenarios: { A…V: { ok, failures } } }
  */
 "use strict";
 
@@ -164,12 +164,33 @@ function makeStorage() {
   };
 }
 
-function makeTizen(log, apps) {
+function makeTvWindow(log, options) {
+  options = options || {};
+  return {
+    setSource(source, ok, err, mode) {
+      log.push({ api: "tvwindow.setSource", source: source, mode: mode || "" });
+      if (options.setSourceError) { if (err) err(new Error("setSource failed")); return; }
+      if (ok) ok();
+    },
+    show(ok, err) { log.push({ api: "tvwindow.show" }); if (ok) ok(); },
+    hide(ok) { log.push({ api: "tvwindow.hide" }); if (ok) ok(); },
+    getSource() { return options.current || null; }
+  };
+}
+
+function makeTizen(log, apps, options) {
+  options = options || {};
   return {
     application: {
-      launch(id, ok, err) { log.push({ api: "launch", id }); }, // recorded; callbacks never invoked
+      launch(id, ok, err) {
+        log.push({ api: "launch", id });
+        if (options.launchErrorIds && options.launchErrorIds[id] && err) {
+          err(new Error("launch failed"));
+        }
+      }, // recorded; success callbacks are not needed by the harness
       getAppsInfo(ok, err) {
         log.push({ api: "getAppsInfo" });
+        if (apps === "HANG") return;
         if (apps === "ERROR") { err(new Error("boom")); return; }
         ok((apps || FIXTURE_APPS).map(a => Object.assign({}, a)));
       },
@@ -180,12 +201,20 @@ function makeTizen(log, apps) {
       getPropertyValue(name, ok, err) {
         log.push({ api: "property", name });
         if (name === "NETWORK") ok({ networkType: "Wired" });
-        else if (name === "VIDEOSOURCE") ok({ connected: [] });
+        else if (name === "VIDEOSOURCE") {
+          if (options.videoSourcesError) err(new Error("VIDEOSOURCE failed"));
+          else ok(options.videoSources || { connected: [], disconnected: [] });
+        }
         else err(new Error("no value for " + name)); // incl. WIFI_NETWORK -> no ssid
       }
     },
+    tvwindow: options.tvwindow ? makeTvWindow(log, options.tvwindow) : undefined,
     ApplicationControlData: function (type, values) { this.type = type; this.values = values; },
-    ApplicationControl: function () {}
+    // Used by the Sources fallback path. `launchAppControl` is intentionally
+    // absent so main.js takes its documented launch(SOURCE_APP) fallback.
+    ApplicationControl: function (type, uri, a, b, data) {
+      this.type = type; this.uri = uri; this.data = data;
+    }
   };
 }
 
@@ -201,9 +230,10 @@ function makeKeyEvent(keyCode, repeat, omitRepeat) {
 /* -------------------------------------------------------------- sandbox */
 const IDS = ["stage", "wallpaper", "wallpaper-dim", "wallpaper-still", "wallpaper-still-next",
   "time", "date", "controls", "controls-list", "utils",
-  "eyebrow-stack", "title-stack", "sub-stack", "dock", "dock-plate", "grid-viewport",
+  "eyebrow-stack", "title-stack", "sub-stack", "dock", "dock-plate", "grid-head",
+  "grid-head-title", "grid-head-sub", "grid-viewport",
   "grid-plate", "grid", "empty", "empty-text", "empty-hint", "toast", "wallpicker",
-  "wallgrid", "glow", "greeting"];
+  "wallgrid", "greeting"];
 
 function boot(options) {
   options = options || {};
@@ -244,7 +274,7 @@ function boot(options) {
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame
   };
-  windowStub.tizen = makeTizen(log, options.tizenApps);
+  windowStub.tizen = makeTizen(log, options.tizenApps, options);
   if (options.catalog) windowStub.CLEANHOME_WALLPAPERS = options.catalog;
 
   const docListeners = {};
@@ -324,6 +354,10 @@ function boot(options) {
     release(keyCode) {
       const ev = makeKeyEvent(keyCode, false);
       (docListeners.keyup || []).forEach(fn => fn(ev));
+    },
+    setVisibility(state) {
+      documentStub.visibilityState = state;
+      (docListeners.visibilitychange || []).forEach(fn => fn({ type: "visibilitychange" }));
     }
   };
 }
@@ -349,6 +383,36 @@ function assertDockInGrid(env, assert, label) {
   const missing = dock.filter(name => !grid.has(name));
   assert(missing.length === 0,
     label + ": dock tiles missing from Edit Home/All apps [" + missing.join(", ") + "]");
+}
+
+function controlSub(env, label) {
+  for (const row of env.byId.get("controls-list").children) {
+    const spans = row.children.filter(c => c.tagName === "SPAN");
+    const name = spans.find(s => s.textContent === label);
+    if (!name) continue;
+    const sub = spans.find(s => s.className === "sub");
+    return sub ? String(sub.textContent) : "";
+  }
+  return "";
+}
+
+function focusedIndex(container) {
+  for (const c of container.children) {
+    if (c.className.indexOf("tile") < 0) continue;
+    if (c.className.split(/\s+/).indexOf("focus") >= 0) {
+      return Number(c.getAttribute("data-index"));
+    }
+  }
+  return -1;
+}
+
+function storedDock(env) {
+  try {
+    const parsed = JSON.parse(env.storage.getItem("cleanhome.v2") || "{}");
+    return (parsed.dock || []).join(",");
+  } catch (e) {
+    return "";
+  }
 }
 
 function tileFor(root, label) {
@@ -578,6 +642,7 @@ function scenarioF(env, assert) {
 function scenarioG(env, assert) {
   const dock = env.byId.get("dock");
   const before = tileNames(dock).join(",");
+  const beforeStore = storedDock(env);
   env.press(13, false);          // fresh OK starts the hold
   env.clock.advance(500);
   env.press(13, true);
@@ -592,6 +657,8 @@ function scenarioG(env, assert) {
   env.press(13); env.release(13); // fresh OK locks
   assert(env.toastWrites.includes("Dock order saved"),
     "G: a fresh OK should lock reorder");
+  assert(storedDock(env) !== beforeStore,
+    "G: locking reorder must persist the new order");
   assert(env.log.filter(c => c.api === "launch").length === 0,
     "G: reorder must not launch an app");
 }
@@ -603,12 +670,17 @@ function scenarioH(env, assert) {
   env.press(13, true);
   env.press(13, true);
   const before = tileNames(dock).join(",");
+  const beforeStore = storedDock(env);
+  env.press(39); env.release(39); // move right while reordering
+  assert(storedDock(env) === beforeStore,
+    "H: reorder moves must not be persisted before lock");
   env.press(10009); env.release(10009); // Back cancels while OK is held
   env.clock.advance(200);              // pending hold timer must be gone
   env.release(13);
-  env.press(39); env.release(39);
   assert(tileNames(dock).join(",") === before,
     "H: Back must cancel reorder and clear the hold timer");
+  assert(storedDock(env) === beforeStore,
+    "H: Back must leave the persisted dock order unchanged");
   env.press(37); env.release(37); // back to dock[0]
   env.press(13); env.release(13);
   const launches = env.log.filter(c => c.api === "launch");
@@ -649,7 +721,7 @@ function scenarioK(env, assert) {
   env.press(13); env.release(13); // All apps
   assert(el.get("grid").hidden === false, "K: grid should open");
   for (let i = 0; i < 10; i++) { env.press(40); env.release(40); }
-  assert(el.get("grid").style.transform === "translateY(-544px)",
+  assert(el.get("grid").style.transform === "translateY(-558px)",
     "K: scroll offset should clamp to the viewport, got " + el.get("grid").style.transform);
 }
 
@@ -722,6 +794,113 @@ function scenarioN(env, assert) {
   assert(opened.length > 0, "N: opening Settings should read device status");
 }
 
+function openControlsAt(env, index) {
+  env.press(38); env.release(38);
+  for (let i = 0; i < 5; i++) { env.press(39); env.release(39); }
+  env.press(13); env.release(13);
+  for (let i = 0; i < index; i++) { env.press(40); env.release(40); }
+}
+
+/* A failed VIDEOSOURCE read must show "Unavailable", not "Checking…" forever. */
+function scenarioO(env, assert) {
+  openControlsAt(env, 0);
+  assert(env.byId.get("controls").hidden === false, "O: controls should open");
+  assert(controlSub(env, "HDMI 1") === "Unavailable",
+    "O: HDMI status should be Unavailable after an error, got " + JSON.stringify(controlSub(env, "HDMI 1")));
+  assert(controlSub(env, "HDMI 2") === "Unavailable",
+    "O: every HDMI row should report Unavailable");
+}
+
+/* Connected and disconnected ports are both read; selecting one uses
+ * tvwindow.setSource and then opens Samsung's viewer. */
+function scenarioP(env, assert) {
+  openControlsAt(env, 0);
+  assert(controlSub(env, "HDMI 1") === "Not connected",
+    "P: HDMI 1 should be reported disconnected, got " + JSON.stringify(controlSub(env, "HDMI 1")));
+  assert(controlSub(env, "HDMI 2") === "✓ Connected",
+    "P: HDMI 2 should be reported connected, got " + JSON.stringify(controlSub(env, "HDMI 2")));
+  env.press(40); env.release(40); // HDMI 1
+  env.press(13); env.release(13);
+  const setSource = env.log.filter(c => c.api === "tvwindow.setSource");
+  assert(setSource.length === 1,
+    "P: expected one tvwindow.setSource call, got " + JSON.stringify(setSource));
+  assert(setSource[0].source && setSource[0].source.number === 1,
+    "P: setSource should receive the HDMI 1 object");
+  const launches = env.log.filter(c => c.api === "launch");
+  assert(launches.length === 1 && launches[0].id === "org.tizen.tv-viewer",
+    "P: expected the TV viewer to open, got " + JSON.stringify(launches));
+}
+
+/* If tvwindow.setSource fails, fall back to the stock Sources picker. */
+function scenarioQ(env, assert) {
+  openControlsAt(env, 1);
+  env.press(13); env.release(13); // HDMI 1
+  const launches = env.log.filter(c => c.api === "launch");
+  assert(launches.length === 1 && launches[0].id === "com.samsung.tv.coba.source",
+    "Q: setSource failure should fall back to Sources, got " + JSON.stringify(launches));
+  assert(env.toastWrites.some(t => t.indexOf("Could not switch") === 0),
+    "Q: the fallback should explain the switch failure, got " + JSON.stringify(env.toastWrites));
+}
+
+/* With no app list, Settings and Wallpaper must still be reachable; only the
+ * list-dependent utilities should retry the fetch. */
+function scenarioS(env, assert) {
+  const before = env.log.filter(c => c.api === "getAppsInfo").length;
+  env.press(38); env.release(38);
+  for (let i = 0; i < 5; i++) { env.press(39); env.release(39); }
+  env.press(13); env.release(13);
+  assert(env.byId.get("controls").hidden === false,
+    "S: Settings should open even when the app list is empty");
+  assert(env.log.filter(c => c.api === "getAppsInfo").length === before,
+    "S: opening Settings must not retry the app list");
+}
+
+/* A cold failure has no cache; returning to the foreground should retry. */
+function scenarioT(env, assert) {
+  const before = env.log.filter(c => c.api === "getAppsInfo").length;
+  env.setVisibility("hidden");
+  env.setVisibility("visible");
+  env.clock.advance(1700);
+  const after = env.log.filter(c => c.api === "getAppsInfo").length;
+  assert(after > before,
+    "T: visibility should retry a cache-less cold failure, got " + before + " -> " + after);
+}
+
+/* A getAppsInfo that never calls back must time out and allow a retry. */
+function scenarioU(env, assert) {
+  env.clock.advance(16000);
+  assert(String(env.byId.get("empty-text").textContent).indexOf("timed out") >= 0,
+    "U: a hung fetch should show a timeout, got " + JSON.stringify(env.byId.get("empty-text").textContent));
+  const before = env.log.filter(c => c.api === "getAppsInfo").length;
+  env.press(13); env.release(13);
+  env.clock.advance(200);
+  assert(env.log.filter(c => c.api === "getAppsInfo").length > before,
+    "U: OK after a timeout should retry getAppsInfo");
+}
+
+/* Left/Right must stay inside the row (design §3); the All apps header must be
+ * visible and the Home caption hidden. */
+function scenarioV(env, assert) {
+  env.press(38); env.release(38);
+  env.press(13); env.release(13); // All apps
+  const grid = env.byId.get("grid");
+  assert(env.byId.get("grid-head").hidden === false, "V: All apps header should be visible");
+  assert(String(env.byId.get("grid-head-title").textContent) === "All apps",
+    "V: All apps header should be labelled");
+  for (let i = 0; i < 5; i++) { env.press(39); env.release(39); }
+  assert(focusedIndex(grid) === 4,
+    "V: Right at the end of the first row must stay on index 4, got " + focusedIndex(grid));
+  env.press(40); env.release(40);
+  assert(focusedIndex(grid) === 7,
+    "V: Down should clamp to the last tile, got " + focusedIndex(grid));
+  env.press(37); env.release(37);
+  assert(focusedIndex(grid) === 6,
+    "V: Left should move one column, got " + focusedIndex(grid));
+  for (let i = 0; i < 3; i++) { env.press(37); env.release(37); }
+  assert(focusedIndex(grid) === 5,
+    "V: Left at the start of a row must not wrap to the previous row, got " + focusedIndex(grid));
+}
+
 /* --------------------------------------------------------------- runner */
 async function runScenario(name, drive, options) {
   options = options || {};
@@ -740,7 +919,9 @@ async function main() {
   const scenarios = {
     A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE,
     F: scenarioF, G: scenarioG, H: scenarioH, I: scenarioI, J: scenarioJ,
-    K: scenarioK, L: scenarioL, M: scenarioM, N: scenarioN, R: scenarioR
+    K: scenarioK, L: scenarioL, M: scenarioM, N: scenarioN, R: scenarioR,
+    O: scenarioO, P: scenarioP, Q: scenarioQ, S: scenarioS, T: scenarioT,
+    U: scenarioU, V: scenarioV
   };
   const needsSnapshot = !SNAPSHOT_APPS;
   const options = {
@@ -750,7 +931,25 @@ async function main() {
     K: { tizenApps: SNAPSHOT_APPS, skipSanity: true, skip: needsSnapshot },
     L: { tizenApps: PATH_APPS, skipSanity: true },
     M: { catalog: BAD_GOOD_CATALOG, skipSanity: true },
-    N: {}
+    N: {},
+    O: { videoSourcesError: true },
+    P: {
+      videoSources: {
+        connected: [{ type: "HDMI", number: 2 }],
+        disconnected: [{ type: "HDMI", number: 1 }]
+      },
+      tvwindow: {}
+    },
+    Q: {
+      videoSources: {
+        connected: [{ type: "HDMI", number: 1 }],
+        disconnected: []
+      },
+      tvwindow: { setSourceError: true }
+    },
+    S: { tizenApps: "ERROR", skipSanity: true },
+    T: { tizenApps: "ERROR", skipSanity: true },
+    U: { tizenApps: "HANG", skipSanity: true }
   };
   const results = {};
   for (const name of Object.keys(scenarios)) {

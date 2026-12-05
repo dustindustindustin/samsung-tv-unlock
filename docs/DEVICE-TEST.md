@@ -36,7 +36,7 @@ Expected:
 Record the hash here:
 
 ```
-sha256:
+sha256: 34d97f68b94e8f9568189599d7a5c865c21079c7cb3699b4f590f95c1ef95bb1
 commit:
 ```
 
@@ -79,15 +79,33 @@ change the TV's system state to work around it.
       carousel, and Samsung Home acts once; it does not reopen or double-launch.
 - [ ] Opening **Settings** shows current network/HDMI status immediately,
       without waiting for the background poll.
+- [ ] HDMI 1–4 report Connected / Not connected / Unknown, and never stay on
+      “Checking…” after a failed `VIDEOSOURCE` read (they should show
+      “Unavailable”).
+- [ ] Selecting an HDMI row switches to that input (via `tvwindow` +
+      `org.tizen.tv-viewer`), or falls back to the stock Sources picker with a
+      clear toast. Record which path the TV uses.
+- [ ] TV, Ambient, Wi-Fi, TV settings, Samsung Home, and App Store either open
+      or show a clear, non-blocking error. Record every system app ID that
+      does not resolve.
+- [ ] After a build with `-FamilyDir`, family photos appear in the wallpaper
+      picker and the carousel can be enabled.
 - [ ] Holding OK on a dock tile enters reorder; repeats do not lock it; a fresh
-      OK locks; Back cancels (including while OK is held).
+      OK locks; Back cancels (including while OK is held) and the original
+      order remains after relaunch.
+- [ ] A first-run fetch failure shows a retry hint; OK retries, and returning
+      to the app retries even when no cache exists.
 - [ ] The red/green color keys change the wallpaper.
 - [ ] No boot toast covers the dock.
 
 ### All apps / grid
 
 - [ ] Open All apps with the real 36+ app set.
-- [ ] Scroll to the last row: the clock, shelf title, and utilities are not
+- [ ] The “All apps” header is visible; the Home caption is not painted under
+      the grid.
+- [ ] Left/Right stop at the row edges instead of jumping to the previous or
+      next row.
+- [ ] Scroll to the last row: the clock, header, and utilities are not
       covered; the first row is not cut off; the last row is reachable.
 - [ ] Edit Home toggles the green dot; the dock limit is enforced; the dock
       does not appear behind the grid.

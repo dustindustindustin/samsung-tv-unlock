@@ -65,7 +65,9 @@ preview pane on the right.
 ~~~
 
 **C. Grid** — for "All apps", not for Home. Five columns, focus scrolls the
-grid, up from the first row goes to Home controls.
+grid, up from the first row goes to Home controls. The shipped grid has its own
+one-line "All apps" (or "Edit Home") header, and Left/Right stop at the row
+edges rather than wrapping to the previous/next row.
 
 ~~~text
 ┌────────────────────────────────────────────────────┐

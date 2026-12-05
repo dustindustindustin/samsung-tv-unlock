@@ -11,7 +11,15 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+# Make the sibling helper importable when this file is loaded by path in tests
+# as well as when it is executed as a script.
+_TOOLS = Path(__file__).resolve().parent
+if str(_TOOLS) not in sys.path:
+    sys.path.insert(0, str(_TOOLS))
+from wallpaper_catalog import write_catalog  # noqa: E402
 
 
 def slug(value: str) -> str:
@@ -42,8 +50,14 @@ def main() -> int:
     family_dir.mkdir(parents=True, exist_ok=True)
     thumbs_dir.mkdir(parents=True, exist_ok=True)
     catalog_path = args.launcher / "wallpapers.json"
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        catalog = []
+    if not isinstance(catalog, list):
+        catalog = []
     existing = {item.get("id") for item in catalog if isinstance(item, dict)}
+    additions = []
     imported = 0
 
     for source in sorted(source_dir.iterdir()):
@@ -73,7 +87,7 @@ def main() -> int:
             "-vf", "scale=320:180:force_original_aspect_ratio=increase,crop=320:180,format=yuvj420p",
             "-frames:v", "1", "-q:v", "6", str(thumb),
         ], check=True)
-        catalog.append({
+        additions.append({
             "id": wallpaper_id,
             "name": source.stem.replace("_", " "),
             "category": "family",
@@ -84,8 +98,11 @@ def main() -> int:
         existing.add(wallpaper_id)
         imported += 1
 
-    if imported:
-        catalog_path.write_text(json.dumps(catalog, indent=1) + "\n", encoding="utf-8")
+    # Both catalogs must stay in sync: the TV launcher loads wallpapers.js
+    # under file:// and only falls back to wallpapers.json in a browser.
+    # Rewrite even when there are no new additions so an interrupted build
+    # repairs a stale .js catalog.
+    write_catalog(args.launcher, catalog + additions)
     print(f"family photos: imported {imported} from {source_dir}")
     return 0
 

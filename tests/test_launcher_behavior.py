@@ -116,6 +116,37 @@ class LauncherBehaviorTests(unittest.TestCase):
         # The modal guard must not depend on KeyboardEvent.repeat.
         self.scenario("R")
 
+    def test_scenario_o_videosource_error_is_visible(self):
+        # A failed VIDEOSOURCE read shows "Unavailable", not a permanent
+        # "Checking…".
+        self.scenario("O")
+
+    def test_scenario_p_hdmi_status_and_tvwindow_switch(self):
+        # Connected/disconnected ports are distinguished; selecting one calls
+        # tvwindow.setSource and then opens Samsung's viewer.
+        self.scenario("P")
+
+    def test_scenario_q_hdmi_falls_back_to_sources(self):
+        # A setSource failure opens the stock Sources picker and explains it.
+        self.scenario("Q")
+
+    def test_scenario_s_empty_list_utilities_remain_reachable(self):
+        # Settings still opens when the app list is empty; only list-dependent
+        # utilities retry the fetch.
+        self.scenario("S")
+
+    def test_scenario_t_visibility_retries_cacheless_boot(self):
+        # Returning to the foreground retries a cold failure with no cache.
+        self.scenario("T")
+
+    def test_scenario_u_fetch_timeout_is_retryable(self):
+        # A hung getAppsInfo times out and OK retries it.
+        self.scenario("U")
+
+    def test_scenario_v_grid_header_and_row_safe_focus(self):
+        # The All apps header is visible and left/right stops at row edges.
+        self.scenario("V")
+
 
 if __name__ == "__main__":
     unittest.main()

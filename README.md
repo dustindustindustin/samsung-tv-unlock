@@ -9,11 +9,17 @@
 
 ![Clean Home launcher](docs/launcher.png)
 
+*Browser preview with demo apps and the default Off wallpaper. On the TV the
+dock is built from the installed app list.*
+
 ## What it is
 
 - App-card dock, **All apps**, clock, and a wallpaper picker.
 - Remote-first navigation: D-pad, OK, Back, and the red/green color keys for
   wallpaper changes (registered at runtime).
+- A Settings popover with network/input status. HDMI rows use Tizen's
+  `tvwindow` API and fall back to Samsung's Sources picker when the API or the
+  input is unavailable; the device checklist still owns the final proof.
 - Locally stored preferences (dock order, theme, wallpaper).
 - Local wallpapers you supply, plus an optional family-photo carousel.
 - A browser preview so you can iterate without a TV.
@@ -34,10 +40,10 @@ The full-scope tooling is quarantined under
 
 | Item | State |
 |---|---|
-| Standalone launcher | Host-side review fixes landed, including the P2/P3 cleanup (paths, wallpapers, icon, focus, background poll); **still NO-GO for first TV test** until HDMI/source switching, system app IDs, and the device checklist close — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
+| Standalone launcher | Host-side fixes for the next sprint landed: family-catalog sync, reorder persistence, `tvwindow` input path + status error state, All apps header/no-wrap, and loading/error robustness. **Still NO-GO for the first TV test** until the device checklist proves HDMI switching, system app IDs, and resume — see [`docs/TVR-FIX-PLAN.md`](docs/TVR-FIX-PLAN.md) |
 | Tizen Studio 6.1 + TV extension | Installed on this PC |
 | Samsung certificate | Profile `cleanhome-q70a` (Public, DUID-bound) |
-| Signed package | `build/CleanHome.wgt` — rebuilt after the 2026-12-04 fixes; SHA-256 `f9d330efb16d28fc6eae93cab685a01453e51317199b36f6a9ff526352bce230`; still requires the device checklist and owner approval |
+| Signed package | `build/CleanHome.wgt` — rebuilt 2026-12-04 after the sprint fixes (v0.8.0); SHA-256 `34d97f68b94e8f9568189599d7a5c865c21079c7cb3699b4f590f95c1ef95bb1`; still requires the device checklist and owner approval |
 | TV read-only probe | Done on `QN85Q70AAFXZA` / `T-NKM2AKUC-2310.0` |
 | Recovery bundles | Two hash-checked copies (PC + USB); verify now also checks `SHA256SUMS` |
 | Home takeover | H0/H1 done; H2 restore drill blocked on the write path |
@@ -137,8 +143,10 @@ Put photos in a directory outside the repository:
 
 `tools/setup.sh --family "/path/to/photos"` or
 `CLEANHOME_FAMILY_DIR="/path/to/photos" tools/deploy-launcher.sh` composites
-them locally with FFmpeg into the temporary package staging directory. They are
-not copied into Git. Use only photos you have the right to display.
+them locally with FFmpeg into the temporary package staging directory. The
+family entries are written to both `wallpapers.json` and the generated
+`wallpapers.js` that the TV loads, so they appear in the picker and carousel.
+They are not copied into Git. Use only photos you have the right to display.
 
 ## Manage the dock
 
@@ -193,9 +201,11 @@ powershell -ExecutionPolicy Bypass -File tools/test-home.ps1
 ```
 
 The suite covers the launcher offline scan, a headless behavior test (modal OK
-handling, dock bootstrap, reorder, Edit Home view state, cold-boot failure,
-grid clamping, key repeats, icon-path allowlisting, catalog filtering/probing,
-and Settings-only device polling), package contents, wallpapers, build/deploy
+handling, dock bootstrap, reorder persistence/cancel, Edit Home view state,
+cold-boot failure and retry, fetch timeout, visibility retry, grid clamping and
+row-safe left/right, icon-path allowlisting, catalog filtering/probing,
+HDMI/VIDEOSOURCE status and tvwindow fallback, and Settings-only device
+polling), package contents, wallpapers and family-catalog sync, build/deploy
 tooling, installer hardening, and the `home/` probe/transform/preflight/backup
 tooling. The package check fails on local config, credentials, build/editor
 files, private family media, zero-byte assets, network privileges, or outbound
